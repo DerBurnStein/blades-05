@@ -1,0 +1,5 @@
+# The packed files have checksums, so line endings must not depend on the computer.
+* text=auto eol=lf
+*.wav binary
+*.png binary
+*.ttf binary

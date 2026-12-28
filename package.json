@@ -1,0 +1,23 @@
+{
+  "name": "themehub-blades-05",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blades '05: a 2005-2008 style blades dashboard for ThemeHub (Native API v1).",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "preview": "node preview/serve.mjs",
+    "test": "node tests/run.mjs",
+    "pack": "node tools/pack.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.1",
+    "@types/react-dom": "19.1.1",
+    "esbuild": "^0.24.2",
+    "playwright": "^1.63.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.6.2"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "themes": [
+    {
+      "id": "blades-05",
+      "name": "Blades '05",
+      "author": "Blades '05 contributors",
+      "description": "The 2005-2008 Xbox 360 blades for the ROG Xbox Ally, Steam Deck and other handhelds: sliding silver-edged blades with moving light behind them, a Guide panel on the Steam button and a matching one on the ... button.",
+      "version": "1.0.0",
+      "minPluginVersion": "1.10.12",
+      "minSdkVersion": 1,
+      "layout": "native",
+      "url": "https://github.com/DerBurnStein/blades-05/releases/download/v1.0.0/blades-05.zip",
+      "size": 1130307,
+      "sha256": "2b2fa122ee1517e1f4bcaf04d5c94f2d4b82f005d8abec4f25c1ae7447f9521f",
+      "assets": [],
+      "preview": "https://raw.githubusercontent.com/DerBurnStein/blades-05/main/package/assets/preview.png"
+    },
+    {
+      "id": "blades-05-synth",
+      "name": "Blades '05 (synthesised sounds)",
+      "author": "Blades '05 contributors",
+      "description": "The 2005-2008 Xbox 360 blades for the ROG Xbox Ally, Steam Deck and other handhelds: sliding silver-edged blades with moving light behind them, a Guide panel on the Steam button and a matching one on the ... button. This build has no recorded sounds.",
+      "version": "1.0.0",
+      "minPluginVersion": "1.10.12",
+      "minSdkVersion": 1,
+      "layout": "native",
+      "url": "https://github.com/DerBurnStein/blades-05/releases/download/v1.0.0/blades-05-synth.zip",
+      "size": 616117,
+      "sha256": "057ff4b59ac35aa463b456849f6b074c46f7b658fc598e455fe75d2a9418245b",
+      "assets": [],
+      "preview": "https://raw.githubusercontent.com/DerBurnStein/blades-05/main/package/assets/preview.png"
+    }
+  ],
+  "assets": []
+}

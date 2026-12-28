@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "blades-05",
+  "name": "Blades '05",
+  "author": "Blades '05 contributors",
+  "version": "1.0.0",
+  "description": "The 2005-2008 Xbox 360 blades for the ROG Xbox Ally, Steam Deck and other handhelds: sliding silver-edged blades with moving light behind them, a Guide panel on the Steam button and a matching one on the ... button.",
+  "company": "Community",
+  "layout": "native",
+  "native": { "api": 1, "entry": "native.js" },
+  "preview": "assets/preview.png",
+  "slots": { "sounds": "sounds/blades", "accent": "#8cc132" }
+}
