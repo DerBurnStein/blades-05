@@ -1,7 +1,7 @@
 // The white metal edge of a blade, drawn on a 110x800 grid and stretched to the stage height.
 // `side` is the stack it rests in: blades on the left bow ")" and on the right "(", so a blade
-// flips its curve while it travels. Every shape an edge can take is drawn once and stays put;
-// a blade change only cross-fades two of them, which costs the processor nothing per frame.
+// flips its curve while it travels. Paths are CSS `d` values, which lets the browser glide them
+// from one shape to the next with the blade's own timing; only what changes is ever redrawn.
 import * as React from 'react';
 import { alpha, BLADES, GEOMETRY, mix, type BladeDef, type BladeId } from '../config/theme';
 
@@ -43,31 +43,28 @@ const SHINE = (() => { const X = (x: number, y: number) => `${at(x, y, 'l')} ${y
   return [`M${X(8, 236)}L${X(8, 146)}Q${X(9, 137)} ${X(18, 136)}L${X(40, 134)}C${X(40, 180)} ${X(26, 220)} ${X(8, 236)}Z`, `M${X(7, 500)}C${X(7, 540)} ${X(43, 556)} ${X(43, 612)}C${X(46, 556)} ${X(34, 504)} ${X(7, 500)}Z`]; })();
 const CAST = { l: strip(-REACH - 2, 0.6, 'l'), r: strip(-REACH - 2, 0.6, 'r') }, FOLD = strip(0, REACH + 2, 'r'), SEAM = strip(PAGE, PAGE + REACH + 2, 'l');
 
-/** One resting shape of an edge. `open` is the blade that is on screen: its light falls on the metal. */
-function Edge({ side, distance, blade, open }: { side: SpineSide; /** 0 is the active blade. */ distance: number; blade: BladeDef; open: BladeId }) {
-  const active = distance === 0, id = `b5-tab-${blade.id}`, low = drop(side, distance), near = side === 'r' && distance === 1, tab = step(side, low, true), rim = step(side, low, false);
-  return <svg className="b5-spine" data-active={active} data-side={side} viewBox={`0 0 ${WIDTH} 800`} preserveAspectRatio="none" aria-hidden="true">
-    {active && <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={blade.color.head[1]}/><stop offset=".2" stopColor={blade.color.tab}/><stop offset=".62" stopColor={blade.color.tab}/><stop offset="1" stopColor={blade.color.foot[0]}/></linearGradient></defs>}
-    {side === 'l' ? <path d={CAST.l} fill="url(#b5-cast-l)"/> : near && <path d={CAST.r} fill={`url(#b5-cast-r-${open})`}/>}
-    <path d={strip(0, 60, side)} fill={`url(#b5-metal-${open})`}/>
-    <path className="sp-tab" d={tab}/>
-    {active && <><path fill={`url(#${id})`} d={tab}/><path d={SHINE[0]} fill="url(#b5-shine)"/><path d={SHINE[1]} fill="url(#b5-shine-low)"/></>}
-    <path className="sp-lip" d={rim} transform={`translate(${side === 'l' ? -1.6 : 1.6} -1.2)`}/>
-    <path className="sp-line" d={rim} style={active ? { stroke: blade.color.tab } : undefined}/>
-    {side === 'r' && !near && <path className="sp-fold" d={FOLD}/>}
-    {side === 'l' && <path d={SEAM} fill={`url(#b5-seam-${open})`}/>}<path className="sp-edge" d={line(PAGE, side)}/>
-    <path className="sp-rim" d={line(0.6, side)}/>
-  </svg>;
-}
+const path = (d: string) => ({ d: `path("${d}")` }) as React.CSSProperties;
+/** The step of the side an edge is not on waits in the shape next to the open blade. */
+const waiting = { l: drop('l', 1), r: drop('r', 1) };
 
-/** All shapes of one blade's edge, by which blade is open; `index` is the one showing. */
+/** One blade's edge. `index` is the blade that is open: its light falls on the metal. */
 export const Spine = React.memo(function Spine({ i, index, order, blade, H }: { i: number; index: number; order: BladeId[]; blade: BladeDef; H: number }) {
-  const shapes = React.useMemo(() => order.map((open, j) => {
-    const side: SpineSide = i <= j ? 'l' : 'r', distance = Math.abs(i - j);
-    return <React.Fragment key={open}><Edge side={side} distance={distance} blade={blade} open={open}/>
-      <span style={{ transform: `translate(${side === 'l' ? 26 : 14}px,${(drop(side, distance) * H) / 800}px) rotate(${side === 'l' ? -2.4 : 2.4}deg)`, color: distance ? undefined : alpha(blade.color.ink, 0.62) }}>{blade.spine.toLowerCase()}</span></React.Fragment>;
-  }), [i, order, blade, H]);
-  return <Fades index={index}>{shapes}</Fades>;
+  const side: SpineSide = i <= index ? 'l' : 'r', distance = Math.abs(i - index), active = distance === 0, low = drop(side, distance), open = order[index], id = `b5-tab-${blade.id}`, body = path(strip(0, 60, side));
+  return <><svg className="b5-spine" data-active={active} data-side={side} data-near={side === 'r' && distance === 1} viewBox={`0 0 ${WIDTH} 800`} preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={blade.color.head[1]}/><stop offset=".2" stopColor={blade.color.tab}/><stop offset=".62" stopColor={blade.color.tab}/><stop offset="1" stopColor={blade.color.foot[0]}/></linearGradient></defs>
+    <path className="sp-cast-l" d={CAST.l} fill="url(#b5-cast-l)"/><path className="sp-cast-r" d={CAST.r} fill={`url(#b5-cast-r-${open})`}/>
+    <path className="sp-floor" style={{ ...body, fill: reflection(open) }}/><path fill="url(#b5-metal)" style={body}/>
+    {(['l', 'r'] as const).map(s => { const own = s === side ? low : waiting[s], tab = path(step(s, own, true)), rim = path(step(s, own, false));
+      return <g key={s} className="sp-step" data-on={s === side}>
+        <path className="sp-tab" style={tab}/>
+        {s === 'l' && <><path className="sp-tint" fill={`url(#${id})`} style={tab}/><path className="sp-shine" d={SHINE[0]} fill="url(#b5-shine)"/><path className="sp-shine" d={SHINE[1]} fill="url(#b5-shine-low)"/></>}
+        <path className="sp-lip" style={rim} transform={`translate(${s === 'l' ? -1.6 : 1.6} -1.2)`}/>
+        <path className="sp-line" style={active && s === 'l' ? { ...rim, stroke: blade.color.tab } : rim}/>
+      </g>; })}
+    <path className="sp-fold" d={FOLD}/><path className="sp-seam" d={SEAM} fill={`url(#b5-seam-${open})`}/>
+    <path className="sp-edge" style={path(line(PAGE, side))}/><path className="sp-rim" style={path(line(0.6, side))}/>
+  </svg>
+  <span style={{ transform: `translate(${side === 'l' ? 26 : 14}px,${(low * H) / 800}px) rotate(${side === 'l' ? -2.4 : 2.4}deg)`, color: active ? alpha(blade.color.ink, 0.62) : undefined }}>{blade.spine.toLowerCase()}</span></>;
 });
 /** Shows one of its children and cross-fades when that changes. */
 const Fades = ({ index, children }: { index: number; children: React.ReactElement[] }) => <>{children.map((c, j) => <div key={c.key} className="b5-shape" data-on={j === index}>{c}</div>)}</>;
@@ -95,8 +92,8 @@ export const SpineDefs = React.memo(function SpineDefs() {
     <Shadow id="b5-well" x={48} bow={31} bulge="l" out="l"/><Shadow id="b5-well-r" x={48} bow={31} bulge="l" out="r"/>
     {(Object.keys(BLADES) as BladeId[]).map(id => { const { ink } = BLADES[id].color, floor = reflection(id); return <React.Fragment key={id}>
       <Shadow id={`b5-cast-r-${id}`} x={BOW} bow={BOW} bulge="l" out="l" color={ink}/><Shadow id={`b5-seam-${id}`} x={PAGE} bow={BOW} bulge="r" out="r" color={ink}/>
-      <linearGradient id={`b5-metal-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff"/><stop offset=".62" stopColor="#fff"/><stop offset="1" stopColor={floor}/></linearGradient>
       <linearGradient id={`b5-rail-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff"/><stop offset=".45" stopColor="#fefefe"/><stop offset=".7" stopColor="#e9e9ea"/><stop offset="1" stopColor={floor}/></linearGradient></React.Fragment>; })}
+    <linearGradient id="b5-metal" x1="0" y1="0" x2="0" y2="1"><stop offset=".62" stopColor="#fff"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>
     <linearGradient id="b5-tab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#d9dbdc"/><stop offset=".22" stopColor="#c6cacc"/><stop offset=".45" stopColor="#dfe0e2"/><stop offset=".7" stopColor="#d9dbdd"/><stop offset="1" stopColor="#c3c8c6"/></linearGradient>
     <linearGradient id="b5-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".6"/><stop offset="1" stopColor="#fff" stopOpacity=".04"/></linearGradient>
     <linearGradient id="b5-shine-low" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".4"/><stop offset=".5" stopColor="#fff" stopOpacity=".62"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>

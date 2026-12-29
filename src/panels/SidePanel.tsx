@@ -1,6 +1,6 @@
 // The Guide-style panel: a silver-edged sheet that slides in from either side of the screen.
 import * as React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { App, InputSlot } from '../app';
 import { clamp } from '../app';
 import { PanelFrame } from '../chrome/Spine';
@@ -33,6 +33,8 @@ export function beside(grid: PanelRow[][], at: number, dir: 'up' | 'down' | 'lef
   }
   return -1;
 }
+/** An open page and where one is on it. Rows can come and go meanwhile, so the row counts, not its number. */
+interface Level { id: string; sel: number; row?: string }
 export type PageSource = (id: string) => PanelPage | null;
 
 interface Props { app: App; side: Side; root: string; open: boolean; source: PageSource; header: { clock: string; body: React.ReactNode }; /** On the handle. */ label: string; slot: InputSlot; close(): void;
@@ -40,22 +42,23 @@ interface Props { app: App; side: Side; root: string; open: boolean; source: Pag
 /** A closed panel keeps its picture; opening it brings it up to date. */
 const shut = (a: Props, b: Props) => !a.open && !b.open && a.warm === b.warm && a.app.H === b.app.H && a.app.prefs === b.app.prefs && a.app.animate === b.app.animate && a.root === b.root;
 export const SidePanel = React.memo(function SidePanel({ app, side, root, open, source, header, label, slot, close, warm }: Props) {
-  const [stack, setStack] = useState([{ id: root, sel: 0 }]);
+  const [stack, setStack] = useState<Level[]>([{ id: root, sel: 0 }]);
   const was = useRef(false);
   // A fresh open always starts at the top, before the first painted frame.
   let levels = stack;
   if (open && (!was.current || stack[0].id !== root)) { const p = source(root); levels = [{ id: root, sel: Math.max(0, p?.grid?.flat().findIndex(r => r.id === p.start) ?? 0) }]; }
-  useEffect(() => { if (levels !== stack) setStack(levels); was.current = open; });
+  // Kept at once: a button pressed right after opening must find the selection that is shown.
+  useLayoutEffect(() => { if (levels !== stack) setStack(levels); was.current = open; });
 
   const depth = levels.length - 1, top = levels[depth], page: PanelPage = source(top.id) ?? { title: '', rows: [] }, { grid } = page, rows = grid ? grid.flat() : page.rows;
-  const sel = clamp(top.sel, 0, Math.max(0, rows.length - 1)), row = rows[sel];
-  const select = (n: number) => setStack([...levels.slice(0, -1), { ...top, sel: n }]);
+  const held = top.row === undefined ? -1 : rows.findIndex(r => r.id === top.row), sel = held < 0 ? clamp(top.sel, 0, Math.max(0, rows.length - 1)) : held, row = rows[sel];
+  const here = (n: number): Level => ({ id: top.id, sel: n, row: rows[n]?.id }), select = (n: number) => setStack([...levels.slice(0, -1), here(n)]);
   const press = (k?: PanelKey) => { if (!k) return; app.play('select'); if (k.to) setStack([...levels, { id: k.to, sel: 0 }]); else k.run?.(); };
   const run = (i: number) => {
     const r = rows[i];
     if (!r || r.dim || r.adjust) return void (r?.dim && app.play('error'));
     if (r.to === '..') return back();
-    if (r.to) { app.play('select'); setStack([...levels.slice(0, -1), { ...top, sel: i }, { id: r.to, sel: 0 }]); return; }
+    if (r.to) { app.play('select'); setStack([...levels.slice(0, -1), here(i), { id: r.to, sel: 0 }]); return; }
     app.play(r.on !== undefined ? 'toggle' : 'select');
     r.run?.();
   };

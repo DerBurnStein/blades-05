@@ -13,6 +13,8 @@ const FILES = {
   hint: STEAM + 'home/actionbuttonlegenditem.module.scss',
   dialog: SHARED + 'dialogs/gamepaddialog.module.scss',
   slider: SHARED + 'dialogs/gamepadslider.module.scss',
+  paged: SHARED + 'dialogs/gamepadpagedsettings.module.scss',
+  menu: SHARED + 'contextmenu/gamepadcontextmenu.module.scss',
 };
 export type ClassFile = keyof typeof FILES;
 

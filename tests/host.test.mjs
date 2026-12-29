@@ -36,7 +36,7 @@ await withPage({ entry, allow: /404.*\.hidden/ }, async ({ page, host, press }) 
   await press('steam'); assert.equal(await page.locator('[data-native-menu]').count(), 0);
   await press('qam'); await page.locator('[data-native-menu=qam]').waitFor(); await press('b'); assert.equal(await host.openMenu(), 0);
   await page.evaluate(() => window.DFL.Navigation.OpenQuickAccessMenu(7)); assert.match(await page.locator('[data-native-menu=qam]').innerText(), /tab 7/); await press('b');
-  assert.deepEqual((await host.calls('steam:*')).slice(-3).map(c => c.op), ['steam:OpenQuickAccessMenu', 'steam:OpenSideMenu', 'steam:CloseSideMenus']);
+  assert.deepEqual((await host.calls('steam:*')).map(c => c.op).filter(op => op !== 'steam:PlayNavSound').slice(-3), ['steam:OpenQuickAccessMenu', 'steam:OpenSideMenu', 'steam:CloseSideMenus']);
   assert.deepEqual(await host.patchedMenuMethods(), []);
   const fresh = await page.evaluate(() => { const at = () => window.SteamUIStore.WindowStore.GamepadUIMainWindowInstance, before = at(); window.__host.replaceMenuStore(); return [before !== at(), before.MenuStore !== at().MenuStore, window.DFL.Router.WindowStore === window.SteamUIStore.WindowStore, Object.hasOwn(at().MenuStore, 'OpenMainMenu')]; });
   assert.deepEqual(fresh, [true, true, true, false]);

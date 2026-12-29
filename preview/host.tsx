@@ -4,9 +4,11 @@
 // Keys: arrows, Enter = A, Escape = B, X, Y, M = menu, Q/E = L1/R1, Z/C = L2/R2 (taken by the host),
 //       F1 = Steam button, F2 = "..." button, F9 = show recorded calls.
 // URL:  ?games=N  ?slow=1|ms  ?fail=1|op,op  ?empty=1|op,op  ?still=1 (no animations)  ?sounds=0
+//       ?decky=0 (no way to add components)  ?menus=apart (Steam's menus in windows of their own)
 //       ?clock24=1  ?tv=1  ?avatar=1  ?saved={json} (the theme's saved data)  ?nogl=1 (no WebGL)  ?noworker=1
 import * as React from 'react';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import * as ReactDOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { Btn, Destination, Game, Hints, HomeApi, PageProps, Press, Settings, ThemeEntry } from 'themehub/native';
 import { draw } from './art';
@@ -84,6 +86,15 @@ function launch(g: Game) {
   record('launch', { appid: g.appid }); cover('launch', `Launching ${g.name}`);
   const mine = state.overlay; setTimeout(() => { if (state.overlay === mine) set({ overlay: null }); }, 1200);
 }
+
+// ───────────── what Decky offers every plug-in ─────────────
+const added = new Map<string, React.ComponentType>(); let addedOnes: React.ReactElement[] = [];
+if (params.get('decky') !== '0') Object.assign(window, { SP_REACTDOM: ReactDOM, DeckyPluginLoader: { routerHook: {
+  addGlobalComponent: (name: string, c: React.ComponentType) => { record('decky:addGlobalComponent', { name }); added.set(name, c); changed(); },
+  removeGlobalComponent: (name: string) => { record('decky:removeGlobalComponent', { name }); added.delete(name); changed(); },
+} } });
+/** Like Decky's own, this only looks again when the number of components has changed. */
+function Added() { const n = useShared(() => added.size); if (addedOnes.length !== n) addedOnes = [...added.values()].map((C, i) => <C key={i}/>); return <>{addedOnes}</>; }
 
 // ───────────── what the theme gets ─────────────
 const HomeCtx = createContext<HomeApi | null>(null);
@@ -202,13 +213,14 @@ function App() {
       @media(prefers-reduced-motion:reduce){.host *{animation:none!important;transition:none!important}}`}</style>
     <div className="host" data-motion={settings.animations} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden', userSelect: 'none', visibility: route === '/library/home' ? undefined : 'hidden', pointerEvents: route === '/library/home' ? undefined : 'none' }}>
       <div style={{ position: 'absolute', inset: settings.tvMode ? '3%' : 0 }}>
-        {problem ? <Problem text={problem} /> : mounted ? <HomeCtx.Provider value={home}><div data-active={!busy} style={{ display: 'contents' }}><StageHost><NativeTheme key={state.visit} /></StageHost></div></HomeCtx.Provider>
-          : <div data-host-other-theme="" style={{ position: 'absolute', inset: 0, background: '#243', color: '#cfe', font: '600 26px sans-serif', display: 'grid', placeItems: 'center' }}>Another theme</div>}
+        {problem ? <Problem text={problem} /> : mounted && route !== '/apprunning' ? <HomeCtx.Provider value={home}><div data-active={!busy} style={{ display: 'contents' }}><StageHost><NativeTheme key={state.visit} /></StageHost></div></HomeCtx.Provider>
+          : !mounted && <div data-host-other-theme="" style={{ position: 'absolute', inset: 0, background: '#243', color: '#cfe', font: '600 26px sans-serif', display: 'grid', placeItems: 'center' }}>Another theme</div>}
         {mounted && destination && <HomeCtx.Provider value={page}><StageHost><DestinationLayer d={destination} /></StageHost></HomeCtx.Provider>}
         {overlay && <Cover {...overlay} />}
       </div>
     </div>
-    {route !== '/library/home' && <div data-steam-page={route} style={{ position: 'fixed', inset: 0, background: '#1b2838', color: '#c7d5e0', font: '600 26px sans-serif', display: 'grid', placeItems: 'center' }}>STEAM PAGE {route}</div>}
+    <Added/>
+    {route !== '/library/home' && <div data-steam-page={route} style={{ position: 'fixed', inset: 0, background: route === '/apprunning' ? 'radial-gradient(circle at 72% 30%,#ffd98a,#e08a4a 24%,#7b4a6a 55%,#232845)' : '#1b2838', color: '#c7d5e0', font: '600 26px sans-serif', display: 'grid', placeItems: 'center' }}>STEAM PAGE {route}</div>}
   </>;
 }
 

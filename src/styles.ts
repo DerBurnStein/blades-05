@@ -7,6 +7,7 @@ export const styles = (file: (path: string) => string | null) => {
   const BRUSHED = metal ? `url("${metal}"),` : '';
   return `${url ? `@font-face{font-family:"B5 Play";src:url("${url}") format("truetype");font-display:block}` : ''}
 .b5{position:absolute;inset:0;overflow:hidden;font-family:"B5 Play","Segoe UI",Frutiger,"Noto Sans",sans-serif;font-size:25px;letter-spacing:.45px;line-height:33px;color:var(--ink);background:#e4e4e5;user-select:none;-webkit-font-smoothing:antialiased;font-synthesis:none;contain:strict}
+.b5[data-over=true]{background:none}
 .b5 *{box-sizing:border-box}
 .b5 h1,.b5 h2,.b5 dl,.b5 dd,.b5 dt,.b5 p,.b5 hr{margin:0;font-weight:inherit}
 .b5-ink{text-shadow:1px 1px 1px #ffffff52}
@@ -27,12 +28,14 @@ export const styles = (file: (path: string) => string | null) => {
 .b5[data-deep=true] :is(.b5-blade,.b5-edge,.b5-rail){visibility:hidden}
 .b5[data-deep=true] .b5-blade{transition:visibility 0s 200ms}.b5[data-deep=true] :is(.b5-edge,.b5-rail){transition:transform ${page},visibility 0s ${TIMING.page + 90}ms}
 .b5-edge>b{position:absolute;z-index:2;left:6px;top:0;width:58px;height:100%;pointer-events:auto;cursor:pointer}
-.b5-shape>span{position:absolute;top:18.5%;left:0;writing-mode:vertical-rl;line-height:34px;font-size:23px;letter-spacing:.3px;white-space:nowrap;color:#6b7072;transform-origin:50% 0}
+.b5-edge>span{position:absolute;z-index:1;top:18.5%;left:0;writing-mode:vertical-rl;line-height:34px;font-size:23px;letter-spacing:.3px;white-space:nowrap;color:#6b7072;transform-origin:50% 0;transition:transform ${slide},color 200ms}
 /* the shape a blade's edge had stays until the next one has covered it */
 .b5-shape{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity 180ms linear 120ms,visibility 0s 300ms}
 .b5-shape[data-on=true]{z-index:1;opacity:1;visibility:inherit;transition:opacity 170ms linear,visibility 0s}
 .b5-spine{position:absolute;left:0;top:0;width:110px;height:100%;overflow:visible;display:block}
-.sp-fold{fill:url(#b5-fold)}
+.b5-spine path{transition:d ${slide},opacity 200ms linear,fill 200ms linear}.sp-step{opacity:0;transition:opacity 200ms linear}.sp-step[data-on=true]{opacity:1}
+.sp-fold{fill:url(#b5-fold)}.b5-edge :is(.sp-cast-r,.sp-fold,.sp-tint,.sp-shine),.b5-spine[data-side=r] :is(.sp-cast-l,.sp-seam){opacity:0}
+.b5-spine[data-near=true] .sp-cast-r,.b5-spine[data-side=r][data-near=false] .sp-fold,.b5-spine[data-active=true] :is(.sp-tint,.sp-shine){opacity:1}
 .sp-tab{fill:url(#b5-tab)}.b5-spine[data-side=r] .sp-tab{fill-opacity:.8}
 .sp-line{fill:none;stroke:#6f7577;stroke-width:1.5}.b5-spine[data-active=true] .sp-line{stroke-width:3}
 .sp-lip{fill:none;stroke:#fff;stroke-width:1.6;stroke-opacity:.85}

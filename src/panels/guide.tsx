@@ -7,15 +7,14 @@ import { launch, start } from '../app';
 import { closeGame, showGame, useWindows } from '../native/windows';
 import { RingLight } from '../icons/icons';
 import { Cover } from '../components/Art';
-import { achievements, canChangeAccount, changeAccount, openChat, openWeb, power, useBattery, useBrightness, useClock, useRequest, useVolume, type Level, type PowerAction } from '../data/steam';
+import { achievements, canChangeAccount, changeAccount, openChat, openWeb, power, toggleDownload, useBattery, useBrightness, useClock, useDownloads, useRequest, useVolume, type Download, type Level, type PowerAction } from '../data/steam';
 import { GuideCard, GuideHome, type Glyph } from './GuideHome';
 import type { PanelPage, PanelRow, PageSource } from './SidePanel';
 
-const DECKY_TAB = 999; // @decky/ui QuickAccessTab.Decky
+const DECKY_TAB = 999, PERFORMANCE_TAB = 5; // @decky/ui QuickAccessTab
 
 export interface Friend { id: string; name: string; online: boolean; game?: string; appid?: number }
 export interface Notice { id: string; kind: string; title: string; body: string; appid?: number; unread: boolean }
-export interface Download { appid: number; progress: number; paused: boolean; completed: boolean; active: boolean; rate: number; secondsLeft: number }
 export interface Track { playing: boolean; title: string; albumName: string; albumId: string | null; shuffle?: boolean }
 
 export const items = (r: any) => (Array.isArray(r?.items) ? r.items : []);
@@ -42,7 +41,7 @@ export function usePanels(app: App, on: { left: boolean; right: boolean }, optio
   const { home, request } = app, any = on.left || on.right, s = home.settings;
   const friends = useRequest<Friend[]>(request, 'friends', {}, [], r => items(r).sort(byPresence), { on: any, every: 15000 });
   const notices = useRequest<Notice[]>(request, 'notifications', {}, [], items, { on: any, every: 15000 });
-  const downloads = useRequest<Download[]>(request, 'downloads', {}, [], items, { on: any, every: 2000 });
+  const downloads = useDownloads(request, { on: any, every: 2000 });
   const music = useRequest<Track | null>(request, 'audio', { action: 'state' }, null, r => r ?? null, { on: any, every: 2000 });
   const brightness = useBrightness(on.right), volume = useVolume(any), { running, xbox } = app, windows = useWindows(running, any);
   const battery = useBattery(), clock = useClock(s.clock24);
@@ -102,7 +101,7 @@ export function usePanels(app: App, on: { left: boolean; right: boolean }, optio
       { id: 'native', label: 'Steam Menu', icon: 'tools', run: leave(() => app.native('left')) },
     ] }),
     signout: () => ({ title: 'Sign Out', rows: [
-      { id: 'steamhome', label: 'Show Steam Home', icon: 'display', run: leave(() => home.showSteamHome()) },
+      ...(app.over ? [] : [{ id: 'steamhome', label: 'Show Steam Home', icon: 'display' as const, run: leave(() => home.showSteamHome()) }]),
       ...(canChangeAccount() ? [{ id: 'account', label: 'Change Steam Account', icon: 'person' as const, to: 'confirm:account' }] : []),
       ...powerRows(),
     ] }),
@@ -114,6 +113,7 @@ export function usePanels(app: App, on: { left: boolean; right: boolean }, optio
       ...playingRow,
       ...slider('brightness', 'Brightness', 'brightness', brightness),
       ...slider('volume', 'Volume', 'sound', volume),
+      ...(app.over ? [{ id: 'fps', label: 'Performance', icon: 'setup' as const, run: leave(() => app.native('right', PERFORMANCE_TAB)) }] : []),
       { id: 'sfx', label: 'Dashboard Sounds', icon: s.sounds ? 'sound' : 'mute', on: s.sounds, run: () => updateSettings({ sounds: !s.sounds }) },
       sounds,
       { id: 'music', label: 'Music', icon: music.data?.playing ? 'play' : 'pause', to: 'music', value: music.data?.title ?? '' },
@@ -130,7 +130,7 @@ export function usePanels(app: App, on: { left: boolean; right: boolean }, optio
     recent: () => ({ title: 'Recent Games', empty: 'Nothing played yet.', rows: recent.map(g => ({ id: String(g.appid), label: g.name, thumb: thumb(g), run: leave(() => launch(app, g)) })) }),
     downloads: () => ({ title: 'Active Downloads', empty: wait(downloads, 'No active downloads.'), rows: downloads.data.map(d => ({
       id: String(d.appid), label: nameOf(app, d.appid), icon: d.paused ? 'pause' as const : 'download' as const, bar: Math.max(0, d.progress), value: downloadLine(d),
-      run: () => { if (!d.completed) request('download', { appid: d.appid, action: d.paused ? 'resume' : 'pause' }).catch(() => app.play('error')); } })) }),
+      run: () => { if (!d.completed) toggleDownload(request, d).catch(() => app.play('error')); } })) }),
     music: () => ({ title: music.data?.title || 'Music', rows: [
       { id: 'toggle', label: music.data?.playing ? 'Pause' : 'Play', icon: music.data?.playing ? 'pause' : 'play', dim: !music.data?.albumId, run: audio('toggle') },
       { id: 'next', label: 'Next Track', icon: 'next', dim: !music.data?.albumId, run: audio('next') },

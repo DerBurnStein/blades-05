@@ -11,9 +11,9 @@ import { Small } from '../components/Art';
 import { Ripples, TwoLine } from '../components/Emblem';
 import { CUE_GROUPS, type CueGroup, type Prefs } from '../config/prefs';
 import { LABEL_SETS } from '../config/theme';
-import { achievements, lastPlayed, openChat, openWeb, useRequest, type Remote } from '../data/steam';
+import { achievements, lastPlayed, openChat, openWeb, toggleDownload, useDownloads, useRequest, type Download, type Remote } from '../data/steam';
 import { asGame, priceOf, STORE_TABS, type StoreItem } from '../data/store';
-import { NOTICE_ICON, byPresence, downloadLine, items, nameOf, thumb, type Download, type Friend, type Notice } from '../panels/guide';
+import { NOTICE_ICON, byPresence, downloadLine, items, nameOf, thumb, type Friend, type Notice } from '../panels/guide';
 import { ListPage } from './ListPage';
 import type { Row } from '../components/RecessedList';
 
@@ -82,8 +82,8 @@ function Messages({ app, ...p }: P) {
 }
 
 function Downloads({ app, ...p }: P) {
-  const r = useRequest<Download[]>(app.request, 'downloads', {}, [], items, { every: 1500 });
-  const toggle = (d: Download) => { app.play('toggle'); app.request('download', { appid: d.appid, action: d.paused ? 'resume' : 'pause' }).catch(() => app.play('error')); };
+  const r = useDownloads(app.request, { every: 1500 });
+  const toggle = (d: Download) => { app.play('toggle'); toggleDownload(app.request, d).catch(() => app.play('error')); };
   const left = (s: number) => (s > 3600 ? `${(s / 3600).toFixed(1)} hours left` : s > 60 ? `${Math.round(s / 60)} minutes left` : s > 0 ? 'Less than a minute left' : '');
   return <ListPage {...p} app={app} id="downloads" title="Active Downloads" empty={waiting(r, 'No active downloads.')}
     rows={r.data.map(d => ({ id: String(d.appid), label: nameOf(app, d.appid), icon: d.completed ? 'check' : d.paused ? 'pause' : 'download', bar: Math.max(0, d.progress), value: downloadLine(d) }))}
@@ -156,7 +156,7 @@ interface Setting { row: Row; text: React.ReactNode; a(): void; adjust?(d: -1 | 
 function Settings({ app, section, ...p }: P & { section?: string }) {
   const s = app.home.settings, { prefs } = app;
   const flag = (id: string, label: string, icon: Row['icon'], on: boolean, text: string, set: (v: boolean) => void): Setting => ({ row: { id, label, icon, on }, text, a: () => { set(!on); app.play('toggle'); } });
-  const pref = <K extends 'steamButton' | 'quickAccess' | 'steamMenus' | 'launchScreen' | 'ambient'>(k: K, label: string, icon: Row['icon'], text: string) => flag(k, label, icon, prefs[k], text, v => app.setPrefs({ [k]: v } as Partial<Prefs>));
+  const pref = <K extends 'steamButton' | 'quickAccess' | 'gamePanels' | 'steamMenus' | 'steamPages' | 'launchScreen' | 'ambient'>(k: K, label: string, icon: Row['icon'], text: string) => flag(k, label, icon, prefs[k], text, v => app.setPrefs({ [k]: v } as Partial<Prefs>));
   const choice = <T extends string>(id: string, label: string, icon: Row['icon'], value: T, all: [T, string][], text: string, set: (v: T) => void): Setting => {
     const step = (d: number) => set(all[(all.findIndex(x => x[0] === value) + d + all.length) % all.length][0]);
     return { row: { id, label, icon, value: all.find(x => x[0] === value)?.[1] }, text, a: () => { step(1); app.play('toggle'); }, adjust: step };
@@ -181,7 +181,9 @@ function Settings({ app, section, ...p }: P & { section?: string }) {
     buttons: { title: 'Steam and ... Buttons', list: [
       pref('steamButton', 'Steam Button Opens Guide', 'setup', 'Off: the Steam button opens the normal Steam menu. You can always reach the Steam menu from the bottom of the Guide.'),
       pref('quickAccess', '... Button Opens Quick Settings', 'tools', 'Off: the ... button opens Steam\'s Quick Access. You can always reach Quick Access and Decky from the bottom of Quick Settings.'),
-      pref('steamMenus', 'Themed Steam Menus', 'console', 'Steam\'s own menus get this look too: the Steam menu and Quick Access, also while a game is running.'),
+      pref('gamePanels', 'Guide and Quick Settings in Games', 'controller', 'Both buttons open these same panels while a game is running and on Steam\'s own pages. Off: Steam\'s menus open there.'),
+      pref('steamMenus', 'Themed Steam Menus', 'console', 'Steam\'s own menus get this look too, for when you open them: the Steam menu and Quick Access.'),
+      pref('steamPages', 'Themed Steam Settings', 'setup', 'All of Steam\'s settings look like a page of the System blade. Off: they look the way Steam draws them.'),
       pref('launchScreen', 'Themed Launch Screen', 'play', 'Shown while a game starts, instead of Steam\'s page for that game. Press B to leave it.'),
     ] },
     display: { title: 'Display', list: [
@@ -211,6 +213,7 @@ export function PageView({ page, ...p }: P & { page: PageRef }) {
     case 'friends': return <Friends {...p}/>;
     case 'messages': return <Messages {...p}/>;
     case 'downloads': return <Downloads {...p}/>;
+    case 'steam': return <></>;
     case 'store': return <Store {...p} tab={page.tab} title={page.title}/>;
     case 'pictures': case 'videos': return <Media {...p} kind={page.kind}/>;
     case 'music': return <Music {...p} album={page.album}/>;

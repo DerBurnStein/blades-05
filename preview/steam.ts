@@ -17,10 +17,12 @@ export interface FakeSteam {
   /** The game runs, with these windows (id, title, program); the first one, or `front`, is in front. */ setWindows(app: FakeApp | null, windows?: FakeWindow[], front?: number): void;
   /** The window list in Steam's order, and the one chosen (0: none). */ windowList(appid: number): { ids: number[]; chosen: number };
 }
-export interface FakeApp { appid: number; gameid: string; display_name: string }
+export interface FakeApp { appid: number; gameid: string; display_name: string; /** Steam's own state: 1 while it is still starting, 4 or nothing when it runs. */ display_status?: number }
 export interface FakeWindow { id: number; title: string; exe: string }
 
 const HOME = '/library/home';
+/** Keys and the controller buttons they stand for (@decky/ui GamepadButton). */
+const PAD: Record<string, number> = { Enter: 1, Escape: 2, x: 3, y: 4, q: 5, e: 6, z: 7, c: 8, ArrowUp: 9, ArrowDown: 10, ArrowLeft: 11, ArrowRight: 12, m: 14 };
 
 /** Made-up achievements with small drawn pictures. */
 const NAMES = ['First Light', 'Long Way Round', 'No Stone Unturned', 'Night Shift', 'Perfect Landing', 'Old Friends', 'Against the Tide', 'Paper Trail', 'Second Wind', 'Home Before Dinner'];
@@ -36,10 +38,13 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
   let path = HOME;
 
   // ── the two native menus: flat blue on purpose, so they can't be mistaken for themed panels ──
+  // They lie where Steam has them, before the page: the shade, the Steam menu, Quick Access.
+  const rest = document.createElement('div'), [shade, left, right, pageArea, footer] = Array.from({ length: 5 }, () => document.createElement('div'));
+  rest.id = 'MainNavMenu-Rest'; pageArea.id = 'Header.Main.Footer'; pageArea.innerHTML = '<div id="header"></div>'; footer.id = 'Footer'; rest.append(shade, left, right, pageArea, footer);
   const panel = document.createElement('div');
   const paint = () => {
     const open = main().MenuStore.m_eOpenSideMenu as number;
-    panel.hidden = !open;
+    panel.hidden = !open; if (rest.isConnected) (open === 1 ? left : right).append(panel);
     if (!open) { panel.removeAttribute('data-native-menu'); panel.style.display = 'none'; return; } // the inline display would beat `hidden`
     panel.dataset.nativeMenu = open === 1 ? 'main' : open === 2 ? 'qam' : String(open);
     panel.style.cssText = `position:fixed;top:0;bottom:0;${open === 1 ? 'left' : 'right'}:0;width:40%;z-index:100000;background:#1a5fff;color:#fff;font:700 28px/1.3 monospace;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-line`;
@@ -51,9 +56,9 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
     m_eQuickAccessTab: number | undefined = undefined;
     OpenMainMenu() { record('steam:OpenMainMenu'); this.OpenSideMenu(1); }
     OpenQuickAccessMenu(tab?: number) { record('steam:OpenQuickAccessMenu', { tab }); this.m_eQuickAccessTab = tab; this.OpenSideMenu(2); }
-    OpenSideMenu(menu: number) { record('steam:OpenSideMenu', { menu }); this.m_eOpenSideMenu = menu; paint(); }
+    OpenSideMenu(menu: number) { record('steam:OpenSideMenu', { menu }); this.m_eOpenSideMenu = menu; w.SteamUIStore.GamepadUIAudio.PlayNavSound('OpenSideMenu'); paint(); }
     ToggleSideMenu(menu: number) { record('steam:ToggleSideMenu', { menu }); if (this.m_eOpenSideMenu === menu) this.CloseSideMenus(); else this.OpenSideMenu(menu); }
-    CloseSideMenus() { record('steam:CloseSideMenus'); this.m_eOpenSideMenu = 0; paint(); }
+    CloseSideMenus() { record('steam:CloseSideMenus'); if (!this.m_eOpenSideMenu) return; this.m_eOpenSideMenu = 0; w.SteamUIStore.GamepadUIAudio.PlayNavSound('CloseSideMenu'); paint(); }
     GetOpenSideMenu() { return this.m_eOpenSideMenu; }
   }
   const historyListeners = new Set<() => void>();
@@ -109,12 +114,12 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
       RegisterForBatteryStateChanges: (cb: any) => register('battery', cb, () => [{ ...battery }]),
       SuspendPC: note('system:SuspendPC'), RestartPC: note('system:RestartPC'), ShutdownPC: note('system:ShutdownPC'), SwitchToDesktop: note('system:SwitchToDesktop'),
     },
-    Apps: { ...Object.fromEntries(['Start', 'End', 'TaskChange', 'UserRequest', 'ShowError', 'ShowUI'].map(k => [`RegisterForGameAction${k}`, on(`action${k}`)])), GetGameActionDetails: (_: number, cb: any) => cb({ bWaitingForUI: w.__waitingForUI === true }), TerminateApp: (gameid: string, force: boolean) => record('apps:TerminateApp', { gameid, force }),
+    Apps: { ContinueGameAction: (id: number, what: string) => record('apps:ContinueGameAction', { id, what }), ...Object.fromEntries(['Start', 'End', 'TaskChange', 'UserRequest', 'ShowError', 'ShowUI'].map(k => [`RegisterForGameAction${k}`, on(`action${k}`)])), GetGameActionDetails: (_: number, cb: any) => cb({ bWaitingForUI: w.__waitingForUI === true }), TerminateApp: (gameid: string, force: boolean) => record('apps:TerminateApp', { gameid, force }),
       SetAppHidden: async (appid: number, hidden: boolean) => { record('apps:SetAppHidden', { appid, hidden }); return true; },
       GetMyAchievementsForApp: async (gameid: string) => { record('apps:GetMyAchievementsForApp', { gameid }); return { result: 1, data: { rgAchievements: trophies(w.appAchievementProgressCache.m_achievementProgress.mapCache.get(Number(gameid))) } }; } },
   };
   w.SteamClient.User = { RestartToUserChooser: note('user:RestartToUserChooser') };
-  w.SteamUIStore = { WindowStore, get MainRunningApp() { return Router.MainRunningApp; }, NavigateToRunningApp: () => { record('steam:NavigateToRunningApp'); setRoute('/apprunning'); } };
+  w.SteamUIStore = { GamepadUIAudio: { PlayNavSound: (kind: string) => record('steam:PlayNavSound', { kind }) }, WindowStore, get MainRunningApp() { return Router.MainRunningApp; }, NavigateToRunningApp: () => { record('steam:NavigateToRunningApp'); setRoute('/apprunning'); } };
   w.App = { m_CurrentUser: { strPersonaName: user } };
   w.appAchievementProgressCache ??= { m_achievementProgress: { mapCache: new Map() } };
 
@@ -141,10 +146,14 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
       if (!e.repeat) main().MenuStore.ToggleSideMenu(e.key === 'F1' ? 1 : 2);
     } else if (main().MenuStore.m_eOpenSideMenu) {
       e.preventDefault(); e.stopImmediatePropagation();
-      if (e.key === 'Escape') main().MenuStore.CloseSideMenus();
+      // What the controller sends to whatever has Steam's focus.
+      const button = PAD[e.key]; if (!button) return;
+      const press = new CustomEvent('vgp_onbuttondown', { bubbles: true, cancelable: true, detail: { button, is_repeat: e.repeat } });
+      if (panel.dispatchEvent(press) && e.key === 'Escape') main().MenuStore.CloseSideMenus();
     }
   }, true);
-  const attach = () => document.body.append(panel);
+  // `menus=apart`: a Steam that draws its menus in windows of their own.
+  const attach = () => document.body.append(new URLSearchParams(location.search).get('menus') === 'apart' ? panel : rest);
   panel.hidden = true;
   if (document.body) attach(); else document.addEventListener('DOMContentLoaded', attach, { once: true });
 
@@ -164,9 +173,11 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
     setWindows: (app, windows = [], front) => {
       const was = Router.MainRunningApp as FakeApp | undefined; open = windows; Router.MainRunningApp = app ? { ...app } : undefined;
       if (!app) { if (was) lists.delete(was.appid); fire('focus', { focusedApp: { appid: 769, pid: 1, windowid: 1, strExeName: 'steamwebhelper' }, rgFocusable: [] }); if (was) { setRoute(`/library/app/${was.appid}`); fire('lifetime', { unAppID: 0, nInstanceID: 1, bRunning: false }); } return; }
-      if (!was) setRoute('/apprunning');
+      const runs = (a?: FakeApp) => !!a && a.display_status !== 1;
+      if (!runs(was) && runs(app)) setRoute('/apprunning');
       const row = (x: FakeWindow) => ({ appid: app.appid, pid: 1000 + x.id, windowid: x.id, strExeName: x.exe }), at = windows.find(x => x.id === front) ?? windows[0];
       if (windows.length) { WindowStore.SetRunningAppWindowIDs(app.appid, windows.map(x => x.id)); fire('focus', { focusedApp: row(at), rgFocusable: windows.map(row) }); }
+      else fire('focus', { focusedApp: { appid: 769, pid: 1, windowid: 1, strExeName: 'steamwebhelper' }, rgFocusable: [] });
     },
     windowList: id => ({ ids: [...(lists.get(id)?.ids ?? [])], chosen: lists.get(id)?.chosen ?? 0 }),
   };

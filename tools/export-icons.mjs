@@ -1,5 +1,5 @@
 // Writes package/assets/icons/<spot>.svg: standalone copies of the icon set under ThemeHub's own spot names.
-// and package/assets/orb-<brand>.svg for the launch screen. Each file carries only the gradients it uses. Run: node tools/export-icons.mjs [outDir]
+// package/assets/orb-<brand>.svg for the launch screen, and package/assets/steam/*.svg for Steam's settings pages. Each file carries only the gradients it uses. Run: node tools/export-icons.mjs [outDir]
 import { build } from 'esbuild';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -20,7 +20,7 @@ export const SPOTS = {
 export async function loadIcons() {
   const outfile = path.join(root, '.cache/icons/export.bundle.mjs');
   await build({
-    stdin: { contents: "export * from './icons'; export { EXTRA } from './extra';", resolveDir: path.join(root, 'src/icons'), loader: 'ts' },
+    stdin: { contents: "export * from './icons/icons'; export { EXTRA } from './icons/extra'; export { BLADES } from './config/theme'; export { PAGE_ICONS, PAD_ICONS } from './native/pageSkin';", resolveDir: path.join(root, 'src'), loader: 'ts' },
     bundle: true, format: 'esm', platform: 'node', external: ['react'], outfile, logLevel: 'error',
   });
   const icons = await import(`${pathToFileURL(outfile)}?t=${Date.now()}`);
@@ -30,10 +30,10 @@ export async function loadIcons() {
 }
 
 export async function exportIcons(outDir = path.join(root, 'package/assets/icons')) {
-  const { Icon, IconDefs, Orb, Brand, h, render } = await loadIcons();
+  const { Icon, IconDefs, Orb, Brand, PadButton, BLADES, PAGE_ICONS, PAD_ICONS, h, render } = await loadIcons();
   const defs = new Map([...render(h(IconDefs)).matchAll(/<(linear|radial)Gradient id="([^"]+)".*?<\/\1Gradient>/g)].map((m) => [m[2], m[0]]));
   // On their own the files cannot take colours from the page, so the stand-ins are written out.
-  const inner = (svg) => svg.replace(/^<svg[^>]*>|<\/svg>$/g, '').replace(/var\(--\w+,(#\w+)\)/g, '$1');
+  const inner = (svg, own = {}) => svg.replace(/^<svg[^>]*>|<\/svg>$/g, '').replace(/var\(--(\w+),(#\w+)\)/g, (_, name, color) => own[name] ?? color);
   await mkdir(outDir, { recursive: true });
   for (const old of await readdir(outDir)) if (old.endsWith('.svg') && !SPOTS[old.slice(0, -4)]) await rm(path.join(outDir, old));
   const save = async (file, art) => {
@@ -47,6 +47,10 @@ export async function exportIcons(outDir = path.join(root, 'package/assets/icons
     await save(spot, inner(render(h(Icon, { name, size: 64 }))));
   }
   for (const brand of ['xbox', 'plain']) await save(`../orb-${brand}`, inner(render(h(Brand.Provider, { value: brand }, h(Orb, { size: 200 })))));
+  const [pale, cast] = BLADES.system.color.icon;
+  await mkdir(path.join(outDir, '../steam'), { recursive: true });
+  for (const name of new Set(Object.values(PAGE_ICONS))) await save(`../steam/${name}`, inner(render(h(Icon, { name, size: 38 })), { pale, cast }));
+  for (const btn of PAD_ICONS) await save(`../steam/pad-${btn}`, inner(render(h(PadButton, { btn, size: 32 }))));
   return Object.keys(SPOTS);
 }
 

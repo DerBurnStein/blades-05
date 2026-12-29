@@ -9,10 +9,10 @@ const look = () => {
   return { blade: blade?.dataset.blade, title: text(deep ?? blade, '.b5-title'), page: !!deep, panel: panel?.dataset.side ?? null, panelTitle: panel?.querySelector('.b5-guide') ? 'Guide' : text(panel, '.b5-panel-title'), row: text(row, '.b5-row-label') ?? at?.querySelector('.b5-tile[data-on=true] span')?.textContent ?? at?.querySelector('[data-cell][aria-selected=true]')?.getAttribute('aria-label') ?? null,
     spot: at?.querySelector(':is(.b5-ad,.b5-banner,.b5-tray)[data-on=true]')?.className ?? null, legend: [...at?.querySelectorAll('.b5-legend span[data-btn]:not([data-off])') ?? []].map(e => `${e.dataset.btn} ${e.textContent}`).join(', '), value: text(row, '.b5-row-value'), on: row?.querySelector('.b5-switch')?.dataset.on ?? null, empty: text(at, '.b5-list-empty') };
 };
-/** Waits until the screen says what it should, and shows both when it does not. */
+/** Waits until the screen says what it should, and shows both when it does not: six seconds, and at least 60 looks, as a busy computer can stand still for longer than that. */
 const screen = page => async (want, why = '') => {
   let got; const fits = () => Object.entries(want).every(([k, v]) => (v instanceof RegExp ? v.test(got[k] ?? '') : got[k] === v));
-  for (const end = Date.now() + 6000; Date.now() < end;) { got = await page.evaluate(look); if (fits()) return got; await page.waitForTimeout(30); }
+  for (let end = Date.now() + 6000, looks = 0; Date.now() < end || looks < 60; looks++) { got = await page.evaluate(look); if (fits()) return got; await page.waitForTimeout(30); }
   assert.fail(`${why} expected ${JSON.stringify(want, (_, v) => (v instanceof RegExp ? String(v) : v))}, the screen shows ${JSON.stringify(got)}`);
 };
 const use = (options, f) => withPage({ viewport: { width: 1280, height: 720 }, ...options, query: { nogl: 1, ...options.query } }, t => f({ ...t, see: screen(t.page) }));
@@ -20,6 +20,15 @@ const use = (options, f) => withPage({ viewport: { width: 1280, height: 720 }, .
 const reach = async ({ page, press }, label, max = 30) => { for (let i = 0; i <= max; i++) { if ((await page.evaluate(look)).row === label) return; await press('down'); await page.waitForTimeout(25); } assert.fail(`could not reach "${label}"; at "${(await page.evaluate(look)).row}"`); };
 
 const ORDER = ['store', 'live', 'games', 'media', 'system'], TITLES = { store: 'Marketplace', live: 'Xbox LIVE', games: 'Games', media: 'Media', system: 'System' };
+/** The launch screen is in front until something starts; B leaves it. */
+const leaveLaunch = async ({ page, press }) => { await page.locator('.b5-launch').waitFor(); await press('b'); await page.locator('.b5-launch').waitFor({ state: 'detached' }); };
+/** Notes when each picture of the background is shown. Steam's windows cannot be relied on to give a worker frames of its own: the page sets the pace. */
+const LIGHT = `
+  window.__pictures = []; window.__deaf = false; const B = Blob, W = Worker, show = CanvasRenderingContext2D.prototype.putImageData;
+  CanvasRenderingContext2D.prototype.putImageData = function (...a) { window.__pictures.push(performance.now()); return show.apply(this, a); };
+  window.Blob = function (parts, o) { return new B(o?.type === 'text/javascript' ? ['self.requestAnimationFrame = () => 0;\\n', ...parts] : parts, o); };
+  window.Worker = function (u) { const w = new W(u), mine = {}; w.onmessage = e => { if (window.__deaf && e.data.pixels) w.postMessage({ do: 'next', spare: e.data.pixels }, [e.data.pixels]); else mine.f?.(e); };
+    return { postMessage: (...a) => w.postMessage(...a), terminate: () => w.terminate(), set onmessage(f) { mine.f = f; }, set onerror(f) {} }; };`;
 const SECTIONS = {
   blades: () => use({}, async ({ press, see, host, page }) => {
     await see({ blade: 'live', title: 'Xbox LIVE', page: false, panel: null });
@@ -56,6 +65,7 @@ const SECTIONS = {
     const { press, see, host } = t, last = (await host.library()).filter(g => g.lastPlayed).sort((x, y) => y.lastPlayed - x.lastPlayed)[0];
     await press('right'); await reach(t, 'Played Games'); await press('a'); await see({ page: true, title: 'Played Games', row: last.name }, 'latest first:');
     await press('a'); assert.equal((await host.waitCall('activate')).appid, last.appid); await host.waitCall('launch'); await host.closeOverlay();
+    await leaveLaunch(t);
     await press('x'); await see({ page: true, title: last.name, row: /Game$/ }); await press('b'); await see({ title: 'Played Games', row: last.name });
     await press('y'); await see({ panel: 'right', panelTitle: last.name }); await press('b'); await see({ panel: null }); await press('b'); await see({ page: false, blade: 'games', row: 'Played Games' });
     await press('down'); await see({ spot: 'b5-banner' }, 'Xbox Originals:'); await press('down'); await see({ spot: 'b5-tray', legend: /y Options.*x Details.*a Play/ }, 'the tray:'); assert.match(await t.page.locator('.b5-blade[data-active=true] .b5-tray').innerText(), /^Open Tray/); await press('y'); await see({ panel: 'right' }); await press('b'); await see({ panel: null });
@@ -113,7 +123,7 @@ const SECTIONS = {
     const { press, see, host, page } = t; await press('right'); await reach(t, 'Played Games'); await press('a'); const { row: name } = await see({ title: 'Played Games', row: /./ }), g = (await host.library()).find(x => x.name === name);
     await press('x'); await see({ title: name, row: 'Play Game' }); await page.locator('.b5-facts', { hasText: /Ready to Play[\s\S]*Time Played/ }).waitFor();
     assert.deepEqual(await page.locator('.b5-deep .b5-row-label').allInnerTexts(), ['Play Game', 'Achievements', 'Pictures', 'Watch Trailer', 'View in Store', 'Hide Game', 'Steam Game Page']);
-    await press('a'); assert.equal((await host.waitCall('launch')).appid, g.appid); assert.equal((await host.calls('activate')).length, 0, 'starts it, whatever A is set to do elsewhere'); await host.closeOverlay();
+    await press('a'); assert.equal((await host.waitCall('launch')).appid, g.appid); assert.equal((await host.calls('activate')).length, 0, 'starts it, whatever A is set to do elsewhere'); await host.closeOverlay(); await leaveLaunch(t);
     await reach(t, 'Achievements'); const { value } = await see({ value: /\d+ \/ \d+/ }); await press('a'); await see({ title: name, row: 'First Light' }); assert.equal((await host.waitCall('apps:GetMyAchievementsForApp')).gameid, g.gameid); assert.equal(await page.locator('.b5-count').innerText(), `1 of ${value.split(' / ')[1]}`);
     await press('b'); await see({ title: name, row: 'Achievements' }); await reach(t, 'Pictures'); await press('a'); assert.equal((await host.waitCall('openMedia')).appid, g.appid); await host.closeOverlay();
     await reach(t, 'View in Store'); await press('a'); assert.ok((await host.waitCall('nav:NavigateToSteamWeb')).url.includes(`/app/${g.appid}`)); await host.setRoute('/library/home');
@@ -124,17 +134,18 @@ const SECTIONS = {
   }),
   'a game is running': () => use({}, async t => {
     const { press, see, host, page } = t, g = (await host.library()).find(x => x.lastPlayed), app = { appid: g.appid, gameid: g.gameid, display_name: g.name }, tray = page.locator('.b5-blade[data-active=true] .b5-tray');
+    /** Steam loads the dashboard anew whenever one comes back from a game. */ const home = async () => { await host.setRoute('/library/home'); await page.waitForFunction(() => __host.roots() > 0 && document.querySelector('.b5-blade[data-active=true] .b5-tray')); };
     assert.match(await tray.innerText(), /^Open Tray/);
-    await host.setWindows(app, [{ id: 7, title: 'ModOrganizer', exe: 'ModOrganizer.exe' }, { id: 9, title: g.name, exe: 'game.exe' }]); await host.setRoute('/library/home');
+    await host.setWindows(app, [{ id: 7, title: 'ModOrganizer', exe: 'ModOrganizer.exe' }, { id: 9, title: g.name, exe: 'game.exe' }]); await home();
     await page.waitForFunction(() => /^Now Playing/.test(document.querySelector('.b5-blade[data-active=true] .b5-tray')?.innerText)); assert.ok((await tray.innerText()).includes(g.name));
-    await press('down', { times: 7 }); await see({ spot: 'b5-tray', legend: 'y Switch Windows, x Sign Out, a Resume' }); await press('a'); await host.waitCall('steam:NavigateToRunningApp'); assert.equal((await host.calls('launch')).length, 0, 'not started a second time'); await host.setRoute('/library/home');
+    await press('down', { times: 7 }); await see({ spot: 'b5-tray', legend: 'y Switch Windows, x Sign Out, a Resume' }); await press('a'); await host.waitCall('steam:NavigateToRunningApp'); assert.equal((await host.calls('launch')).length, 0, 'not started a second time'); await home();
     // its windows, the game itself on top
     const list = () => page.locator('.b5-panel[data-open=true] .b5-row-label').allInnerTexts(), want = ['Resume Game', g.name, 'ModOrganizer', 'Game Details', 'Exit Game', 'Xbox 360'];
     await press('y'); await see({ panel: 'right', panelTitle: g.name, row: 'Resume Game' }); await page.locator('.b5-panel[data-open=true] .b5-row', { hasText: 'ModOrganizer' }).waitFor(); assert.deepEqual(await list(), want);
-    await reach(t, 'ModOrganizer'); await see({ value: 'In Front' }); await press('up'); await see({ row: g.name, value: 'Switch' }); await press('a'); assert.deepEqual(await host.waitCall('steam:SetFocusedAppWindowID'), { appid: g.appid, window: 9 }); await host.waitCall('steam:NavigateToRunningApp', 2); await host.setRoute('/library/home');
+    await reach(t, 'ModOrganizer'); await see({ value: 'In Front' }); await press('up'); await see({ row: g.name, value: 'Switch' }); await press('a'); assert.deepEqual(await host.waitCall('steam:SetFocusedAppWindowID'), { appid: g.appid, window: 9 }); await host.waitCall('steam:NavigateToRunningApp', 2); await home();
     // the Guide opens on the game; leaving it is asked for once more
     await see({ panel: null }); await press('steam'); await see({ panel: 'left', panelTitle: 'Guide', row: g.name }); await press('a'); await see({ panelTitle: g.name }); await reach(t, 'Exit Game'); await press('a'); await see({ panelTitle: 'Exit Game?' }); assert.equal((await host.calls('apps:TerminateApp')).length, 0); await press('a'); assert.equal((await host.waitCall('apps:TerminateApp')).gameid, g.gameid);
-    await host.setWindows(null); await host.setRoute('/library/home'); await page.waitForFunction(() => /^Open Tray/.test(document.querySelector('.b5-blade[data-active=true] .b5-tray')?.innerText));
+    await host.setWindows(null); await home(); await page.waitForFunction(() => /^Open Tray/.test(document.querySelector('.b5-blade[data-active=true] .b5-tray')?.innerText));
   }),
   quick: () => use({}, async t => {
     const { press, see, host, page } = t;
@@ -185,9 +196,41 @@ const SECTIONS = {
     window.Worker = function () { ${kind === 'silent' ? 'this.postMessage = this.terminate = () => {};' : 'throw new Error("not allowed here");'} };` }, async ({ page, press }) => {
     const drawn = () => page.evaluate(() => [window.__asked, document.querySelectorAll('.b5-wash canvas:not([hidden])').length, document.querySelectorAll('.b5-drift').length > 0]);
     if (kind === 'impossible') { await page.locator('.b5-drift').first().waitFor({ state: 'attached' }); const [asked] = await drawn(); return assert.ok(asked > 0, 'without a worker the page tries it itself'); }
-    await page.waitForTimeout(4000); assert.deepEqual(await drawn(), [0, 0, false], 'a worker that is slow to start: the page keeps its still background and leaves WebGL alone');
+    await page.waitForTimeout(3000); await page.locator('.b5-drift').first().waitFor({ state: 'attached', timeout: 10000 }); assert.deepEqual(await drawn(), [0, 0, true], 'a worker that is slow to start: two simple lights move meanwhile, and the page leaves WebGL alone');
     await press('right'); await page.waitForTimeout(700); assert.equal((await page.evaluate(look)).blade, 'games');
   }))); },
+  // Pictures go on coming, and when they stop something else moves. How many a second is measured below.
+  'the light moves': () => withPage({ init: LIGHT }, async ({ page }) => {
+    const lights = page.locator('.b5-blade[data-active=true] .b5-drift'), seen = () => page.evaluate(() => { const c = document.createElement('canvas'), from = document.querySelector('.b5-blade[data-active=true] .b5-wash canvas'); c.width = 32; c.height = 20; const p = c.getContext('2d'); p.drawImage(from, 0, 0, 32, 20); return [...p.getImageData(0, 0, 32, 20).data]; });
+    const more = n => page.waitForFunction(at => window.__pictures.length >= at, n, { timeout: 20000 }), count = () => page.evaluate(() => window.__pictures.length);
+    await more(4); const a = await seen(); let change = 0;
+    for (let i = 0; i < 8 && change <= 6; i++) { await more(await count() + 6); const b = await seen(); change = Math.max(...a.map((v, k) => Math.abs(v - b[k]))); }
+    assert.ok(change > 6, `the picture changes (${change})`); assert.equal(await lights.count(), 0, 'no stand-in while pictures arrive');
+    await page.evaluate(() => { window.__deaf = true; }); await lights.first().waitFor({ state: 'attached', timeout: 8000 }); assert.equal(await lights.first().evaluate(e => getComputedStyle(e).animationPlayState), 'running', 'pictures stop: the simple lights move instead');
+    await page.evaluate(() => { window.__deaf = false; }); await lights.first().waitFor({ state: 'detached', timeout: 8000 });
+  }),
+  // On the graphics chip, as on a handheld: drawn in software the page itself stands still for half a second now and then.
+  'the light is quick': () => withPage({ init: LIGHT, gpu: true, query: { prod: 1 } }, async ({ page }) => {
+    const chip = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl'), x = gl?.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'none'; });
+    if (/swiftshader|basic render|llvmpipe|none/i.test(chip)) return console.log(`  note: no graphics chip here (${chip}), so the speed of the light was NOT measured`);
+    await page.waitForFunction(() => window.__pictures.length > 3, null, { timeout: 20000 }); await page.waitForTimeout(2500);
+    const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const at = await page.evaluate(() => new Promise(done => { const from = performance.now(); setTimeout(() => done(window.__pictures.filter(t => t >= from)), 4000); }));
+    const rate = at.length / 4, wait = Math.max(...at.slice(1).map((t, i) => t - at[i])); console.log(`  the light: ${rate.toFixed(1)} pictures a second, at most ${Math.round(wait)} ms apart`);
+    assert.ok(rate >= 20, `${rate} pictures a second`); assert.ok(wait < 250, `${wait} ms without a picture`);
+  }),
+  // The stacked tabs and their labels glide to their next place together with the blade.
+  'tabs glide': () => use({}, async ({ page, press, see }) => {
+    await page.evaluate(() => { const edge = document.querySelectorAll('.b5-edge')[1]; window.__glides = [];
+      // The moment React has changed the edge its transitions exist; each is looked at a quarter, half and three quarters of the way.
+      new MutationObserver(() => { for (const t of edge.getAnimations({ subtree: true })) { const el = t.effect.target, what = t.transitionProperty; if (t.seen || !(what === 'transform' || (what === 'd' && el.matches('.sp-step[data-on=true] .sp-line')))) continue; t.seen = true;
+        const now = t.currentTime, long = t.effect.getTiming().duration, at = x => { t.currentTime = x * long; return getComputedStyle(el)[what]; }; window.__glides.push({ what, long, steps: new Set([0, 0.25, 0.5, 0.75, 0.999].map(at)).size }); t.currentTime = now; }
+      }).observe(edge, { subtree: true, attributes: true, attributeFilter: ['style', 'data-side', 'data-active'] }); });
+    for (const [key, blade] of [['right', 'games'], ['right', 'media'], ['left', 'games']]) {
+      await press(key); await see({ blade }); const glides = await page.evaluate(() => window.__glides.splice(0));
+      for (const what of ['d', 'transform']) assert.deepEqual(glides.find(g => g.what === what), { what, long: 390, steps: 5 }, `${key} to ${blade}: ${what === 'd' ? 'the tab' : 'the label'} glides with the blade`);
+    }
+  }),
   'coming and going': () => use({}, async ({ press, see, host, page }) => {
     // a game or a ThemeHub window in front: our panels stay out of the way and Steam's menu works
     await press('steam'); await see({ panel: 'left' }); await host.setBusy(true); await see({ panel: null }); await press('steam'); await page.locator('[data-native-menu=main]').waitFor(); await press('steam'); await host.setBusy(false);
@@ -199,7 +242,7 @@ const SECTIONS = {
     }
     // back where you were after a remount, and nothing left behind when another theme takes over
     await press('right', { times: 2 }); await see({ blade: 'media' }); await host.remount(); await see({ blade: 'media' });
-    await host.unmount(); assert.deepEqual(await host.patchedMenuMethods(), [], 'Steam\'s menus are untouched again'); assert.deepEqual(await host.listeners(), { brightness: 0, volume: 0, battery: 0 }); await press('steam'); await page.locator('[data-native-menu=main]').waitFor();
+    await host.setSettings({ activeTheme: 'x360:blades' }); await host.unmount(); await page.waitForFunction(() => !__host.patchedMenuMethods().length, null, { timeout: 5000 }).catch(() => assert.fail('Steam\'s menus are not as they were')); assert.deepEqual(await host.listeners(), { brightness: 0, volume: 0, battery: 0 }); await press('steam'); await page.locator('[data-native-menu=main]').waitFor();
   }),
   '16:10 and full HD': async () => { await Promise.all([[1280, 800], [1920, 1080]].map(([width, height]) => use({ viewport: { width, height } }, async ({ press, see, page }) => {
     for (const b of ORDER.slice(2)) { await press('right'); await see({ blade: b }); } await press('steam'); await see({ panel: 'left' });
@@ -207,7 +250,11 @@ const SECTIONS = {
     const out = await page.evaluate(() => [...document.querySelectorAll('.b5-panel[data-open=true] :is(.b5-row,.b5-legend,.b5-card)')].flatMap(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight ? [`${e.className} ${e.textContent.slice(0, 20)} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`] : []; })); assert.deepEqual(out, [], 'everything in the panel is on the screen');
   }))); },
 };
-// PART=1/2 does half of them.
-const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number), names = Object.keys(SECTIONS).filter((n, i) => (process.argv[2] ? n.includes(process.argv[2]) : i % parts === part - 1)), queue = [...names], failed = [];
-await Promise.all(Array.from({ length: parts > 1 ? 2 : 4 }, async () => { for (let n; (n = queue.shift());) await SECTIONS[n]().catch(e => failed.push(`${n}: ${String(e.message ?? e).slice(0, 700)}`)); }));
+// These measure speed: the background draws less on a busy computer, on purpose. They run when nothing else does.
+const ALONE = ['the light is quick'];
+// PART=1/2 does half of the others, PART=alone only these.
+const only = process.env.PART === 'alone', [part, parts] = (only ? '1/1' : process.env.PART ?? '1/1').split('/').map(Number), failed = [];
+const names = Object.keys(SECTIONS).filter((n, i) => (process.argv[2] ? n.includes(process.argv[2]) : only ? ALONE.includes(n) : i % parts === part - 1 && (parts === 1 || !ALONE.includes(n))));
+const work = async (queue, atOnce) => { await Promise.all(Array.from({ length: atOnce }, async () => { for (let n; (n = queue.shift());) await SECTIONS[n]().catch(e => failed.push(`${n}: ${String(e.message ?? e).slice(0, 700)}`)); })); };
+await work(names.filter(n => !ALONE.includes(n)), parts > 1 ? 2 : 4); await work(names.filter(n => ALONE.includes(n)), 1);
 if (failed.length) { console.error(failed.join('\n\n')); process.exitCode = 1; } else console.log(`PASS ui: ${names.join(', ')}`);

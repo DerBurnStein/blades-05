@@ -1,11 +1,15 @@
 // Restyles what Steam draws itself while a game runs or starts: its main menu (Steam button), Quick
-// Access ("...") and ThemeHub's launch screen. Only colours, fonts, lines and backgrounds change.
+// Access ("...") and ThemeHub's launch screen. Its Settings are in pageSkin.ts. Only colours, fonts, lines and backgrounds change.
 // Sizes, positions and transitions stay Steam's own, because they open and close the menus.
 //
 // `{file.Key}` is a class of Steam's (classes.ts). Sizes are Steam's pixels: 854 x 534 on the Deck.
 import { expand } from './classes';
+import { pageSkin } from './pageSkin';
 
-export interface SkinParts { menus: boolean; launch: boolean; brand: 'xbox' | 'plain' }
+/** The part of the stylesheet that goes into Steam's window. Invisible, not gone: Steam's menu keeps the controller while ours is open. */
+const OURS = `[data-b5-away],html[data-b5-panels=game] [id="Header.Main.Footer"],html[data-b5-panels=game] #Footer{opacity:0!important;pointer-events:none!important}`;
+
+export interface SkinParts { menus: boolean; /** Steam's Settings. */ pages: boolean; /** Our panels may cover Steam's menus. */ panels?: boolean; launch: boolean; brand: 'xbox' | 'plain' }
 
 export function skin(parts: SkinParts, file: (path: string) => string | null, known: Set<string> | null): { css: string; missing: string[] } {
   const url = file('fonts/Play-Regular.ttf'), scratched = file('brushed.png'), orb = file(`orb-${parts.brand}.svg`);
@@ -105,6 +109,12 @@ ${P} button.DialogButton.DialogButton{${FONT};font-weight:400!important;color:#f
 ${L} button.DialogButton.DialogButton{${DARK_TEXT};background:linear-gradient(180deg,#fcfcfb,#cdcfca)!important;border-color:#8a8e88!important}
 ${P} button.DialogButton.DialogButton.gpfocus{box-shadow:0 0 0 2px #7ed957,inset 0 1px 0 #ffffff80!important}
 ${L} :is({controls.BatteryPercentageLabel},{controls.BatteryProjectedValue},{controls.BatteryProjectedLabel},{controls.BatteryIcon}){color:${INK}!important}`;
+  /** Friends: ThemeHub paints its panel and its group titles dark blue. */
+  const social = `
+${Q} {quickAccess.HeaderContainer}{background:${HEAD}!important;border:0!important}
+${Q} {quickAccess.FriendsListTabPanel}{${FONT};background:none!important;border:0!important;color:#eceee9!important}
+${Q} {quickAccess.FriendsTitle}{${FONT};${PALE_TEXT};text-transform:none!important;font-weight:400!important;font-size:14px!important;border:0!important;background:linear-gradient(90deg,#50554a,#6f746899 62%,#8c908600)!important}
+${Q} {quickAccess.FriendsTitle}.gpfocus::after{background:#7ed957!important}`;
 
   // ── starting a game: ThemeHub's screen, and ours after it (launch.ts) ──
   const S = ':is(.dht-launch[data-console=native],.b5-launch)';
@@ -122,12 +132,16 @@ ${S} .dht-launch-loader i:nth-child(2){animation-delay:.8s!important}${S} .dht-l
 ${S}[data-motion=false] .dht-launch-loader i{animation:none!important}
 ${S} h1{margin:0 0 6px!important;font-size:34px!important;font-weight:400!important;line-height:1.25;text-align:center;${DARK_TEXT}}
 ${S} p{margin:0 0 22px!important;font-size:19px!important;color:#4b4f47!important;text-align:center}
-${S} button{${FONT};color:${INK}!important;font-size:16px!important;padding:8px 22px!important;border:1px solid #8a8e88!important;border-radius:20px!important;background:linear-gradient(180deg,#fdfdfc,#d0d2cd)!important;box-shadow:0 1px 3px #0005,inset 0 1px 0 #fff!important}`;
+${S} button{${FONT};color:${INK}!important;font-size:16px!important;padding:8px 22px!important;border:1px solid #8a8e88!important;border-radius:20px!important;background:linear-gradient(180deg,#fdfdfc,#d0d2cd)!important;box-shadow:0 1px 3px #0005,inset 0 1px 0 #fff!important}
+.b5-launch-keys{display:flex;gap:14px}${S} button[hidden]{display:none!important}
+[data-b5-launch] .dht-launch{visibility:hidden!important}`;
 
   const missing: string[] = [];
   const part = (name: string, css: string) => { const out = expand(css, known); if (out === null) missing.push(name); return out ?? ''; };
   const face = url ? `@font-face{font-family:"B5 Play";src:url("${url}") format("truetype");font-display:swap}` : '';
-  const menus = !parts.menus ? '' : part('Steam menu', rail + panel) + part('bars', bars) + part('Quick Access', quick);
-  const css = menus + (parts.launch ? start : '');
+  const menus = !parts.menus ? '' : part('Steam menu', rail + panel) + part('bars', bars) + part('Quick Access', quick) + part('Friends tab', social);
+  // The settings page is dressed completely or not at all: its text is dark, so nothing dark may be left under it.
+  const page = parts.pages ? pageSkin(file, FONT) : null, pages = page ? part('Settings', page.frame + page.parts + page.popups) : '';
+  const css = menus + (parts.panels ? OURS : '') + (parts.launch ? start : '') + pages;
   return { css: css && face + css, missing };
 }

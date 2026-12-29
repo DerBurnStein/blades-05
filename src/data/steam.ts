@@ -20,9 +20,12 @@ export function power(action: PowerAction) { try { system()?.[action]?.(); } cat
 
 export interface Level { value: number | null; set(v: number): void }
 
+/** Known from last time, so that a panel is complete when it opens. */
+const last: { brightness: number | null; volume: number | null } = { brightness: null, volume: null };
 /** Screen brightness, 0..1. */
 export function useBrightness(on: boolean): Level {
-  const [value, setValue] = useState<number | null>(null);
+  const [value, setValue] = useState(last.brightness);
+  if (value !== null) last.brightness = value;
   useEffect(() => {
     if (!on) return;
     let reg: any;
@@ -61,7 +64,8 @@ async function writeOutput(v: number) {
 
 /** Volume of the current output device, 0..1. */
 export function useVolume(on: boolean): Level {
-  const [value, setValue] = useState<number | null>(null);
+  const [value, setValue] = useState(last.volume);
+  if (value !== null) last.volume = value;
   const queue = useRef<{ next: number | null; busy: boolean }>({ next: null, busy: false });
   useEffect(() => {
     if (!on) return;
@@ -179,6 +183,27 @@ export function useRequest<T>(request: HostRequest, op: string, args: unknown, e
     return () => { alive = false; clearInterval(timer); };
   }, [key, on, every]);
   return r.key === key ? r : { state: 'loading', data: empty };
+}
+
+export interface Download { appid: number; progress: number; paused: boolean; completed: boolean; active: boolean; rate: number; secondsLeft: number }
+/** Steam's own list, which goes on while the dashboard is away. null: this client keeps none we can read. */
+export function steamDownloads(): Download[] | null {
+  try {
+    const s = g.downloadsStore, list = s?.m_DownloadItems?.get?.('0'), now = s?.m_DownloadOverview?.get?.('0');
+    if (!list || !now) return null;
+    return Array.from(list as Iterable<any>).filter(d => d.active || d.completed || Number(d.queue_index) >= 0).map(d => {
+      const active = !!d.active || now.update_appid === d.appid, done = Number((now.update_appid === d.appid ? now : d).overall_percent_complete) || 0, completed = !!d.completed;
+      return { at: Number(d.queue_index), appid: Number(d.appid), completed, active: active && !completed, paused: !completed && (!!d.paused || !!now.paused), progress: completed ? 1 : active || done > 0 ? clamp01(done / 100) : -1,
+        rate: active ? Number(now.update_network_bytes_per_second) || 0 : 0, secondsLeft: active ? Math.max(0, Number(now.overall_estimated_time_remaining_sec) || 0) : 0 };
+    }).sort((a, b) => Number(a.completed) - Number(b.completed) || Number(b.active) - Number(a.active) || a.at - b.at);
+  } catch { return null; }
+}
+/** What is being downloaded: from Steam itself, or else from ThemeHub. */
+export const useDownloads = (request: HostRequest, opts: { on?: boolean; every: number }) =>
+  useRequest<Download[]>(async (op, args) => { const items = steamDownloads(); return items ? { items } : request(op, args); }, 'downloads', {}, [], r => (Array.isArray(r?.items) ? r.items : []), opts);
+export async function toggleDownload(request: HostRequest, d: Download) {
+  const own = steamDownloads() && g.SteamClient?.Downloads, action = d.paused ? 'ResumeAppUpdate' : 'PauseAppUpdate';
+  if (typeof own?.[action] === 'function') await own[action](d.appid, '0'); else await request('download', { appid: d.appid, action: d.paused ? 'resume' : 'pause' });
 }
 
 export function playtime(min: number): string {

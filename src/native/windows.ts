@@ -31,11 +31,13 @@ export function gameFirst(ids: number[], info: (id: number) => { title: string; 
   return !chosen && out.includes(inFront) ? [inFront, ...out.filter(id => id !== inFront)] : out;
 }
 
-export interface Running { appid: number; gameid: string; name: string }
+export interface Running { appid: number; gameid: string; name: string; /** Steam is still starting it. */ starting?: boolean }
+/** Steam's own state of a game: 4 is running, 1 is "starting". */
+const RUNS = 4;
 export function runningGame(): Running | null {
   try {
     const app = g.SteamUIStore?.MainRunningApp ?? g.DFL?.Router?.MainRunningApp, appid = Number(app?.appid ?? 0);
-    return appid && appid !== STEAM_APP ? { appid, gameid: String(app.GetGameID?.() ?? app.gameid ?? appid), name: String(app.display_name ?? '') } : null;
+    return appid && appid !== STEAM_APP ? { appid, gameid: String(app.GetGameID?.() ?? app.gameid ?? appid), name: String(app.display_name ?? ''), starting: typeof app.display_status === 'number' && app.display_status !== RUNS } : null;
   } catch { return null; }
 }
 const idsOf = (appid: number): number[] => { try { return Array.from(store()?.GetAppWindowIDs?.(appid) ?? [], Number); } catch { return []; } };

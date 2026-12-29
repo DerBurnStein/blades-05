@@ -7,6 +7,7 @@ precision highp float;
 uniform vec2 size;      // buffer pixels
 uniform float ratio;    // width / height of the page
 uniform float t;
+uniform float down;     // 1: the first row of pixels is the top one
 uniform vec3 page[4];
 uniform vec3 hot, dark;
 uniform vec3 pulse[${PULSES}]; // x, y in page heights, age in seconds (negative: unused)
@@ -16,7 +17,7 @@ float bell(float x, float w) { x /= w; return exp(-x * x); }
 float beam(float d, float edge, float tail) { return smoothstep(edge, 0., d) * smoothstep(-tail, 0., d); }
 
 void main() {
-  vec2 uv = gl_FragCoord.xy / size; uv.y = 1. - uv.y;
+  vec2 uv = gl_FragCoord.xy / size; uv.y = mix(1. - uv.y, uv.y, down);
   vec2 p = vec2(uv.x * ratio, uv.y);
 
   vec3 c = mix(page[0], page[1], smoothstep(.12, .40, uv.y));
@@ -65,10 +66,11 @@ void main() {
 }`;
 
 export interface Look { page: number[]; hot: number[]; dark: number[] }
-export type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-/** The canvas behind `pen` has to be this large. */
+/** Called when a picture has just been painted: it is on the canvas, or in `pixels()`. */
+export type Show = () => void;
+/** Pixels of a page's picture. */
 export const sizeFor = (w: number, h: number): [number, number] => [WIDTH, Math.max(1, Math.round((WIDTH * h) / w))];
-interface Target { pen: Pen; look: Look; w: number; h: number; on: boolean; stale: boolean; /** Seconds it has been moving, and when it was last painted. */ time: number; seen: number; pulses: { x: number; y: number; at: number }[] }
+interface Target { show: Show; look: Look; w: number; h: number; on: boolean; stale: boolean; /** Seconds it has been moving, and when it was last painted. */ time: number; seen: number; pulses: { x: number; y: number; at: number }[] }
 export interface Painted { move(on: boolean): void; ripple(x: number, y: number): void; remove(): void; time(): number }
 /** `frame` calls back when the next picture is due, at least `ms` from now. */
 export interface Clock { now(): number; frame(ms: number, f: () => void): () => void }
@@ -78,7 +80,8 @@ export class Surface {
   private at: Record<string, WebGLUniformLocation | null> = {};
   private targets = new Set<Target>();
   private next: (() => void) | null = null; private last = 0; private due = 0; private rest = 0; private lost = false; private held = false;
-  constructor(private clock: Clock, private canvas: HTMLCanvasElement | OffscreenCanvas) {
+  /** `read`: pictures are fetched with `pixels()` instead of being copied from the canvas. */
+  constructor(private clock: Clock, private canvas: HTMLCanvasElement | OffscreenCanvas, private read = false) {
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = !this.build(); this.targets.forEach(t => { t.stale = true; }); this.wake(); });
   }
@@ -96,11 +99,16 @@ export class Surface {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); // one triangle covers it
     gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'p');
     const p = gl.getAttribLocation(program, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['size', 'ratio', 't', 'page', 'hot', 'dark', 'pulse']) this.at[n] = gl.getUniformLocation(program, n);
+    for (const n of ['size', 'ratio', 't', 'down', 'page', 'hot', 'dark', 'pulse']) this.at[n] = gl.getUniformLocation(program, n);
     return true;
   }
-  add(pen: Pen, look: Look, w: number, h: number, time: number): Painted {
-    const now = this.clock.now(), t: Target = { pen, look, w, h, time, seen: now, on: false, stale: true, pulses: [] };
+  /** The picture just painted, top row first. Waits until the graphics chip is done with it, so call it off the page's thread. */
+  pixels(spare?: ArrayBuffer): ArrayBuffer {
+    const { width, height } = this.canvas, size = width * height * 4, out = spare?.byteLength === size ? spare : new ArrayBuffer(size);
+    this.gl!.readPixels(0, 0, width, height, this.gl!.RGBA, this.gl!.UNSIGNED_BYTE, new Uint8Array(out)); return out;
+  }
+  add(show: Show, look: Look, w: number, h: number, time: number): Painted {
+    const now = this.clock.now(), t: Target = { show, look, w, h, time, seen: now, on: false, stale: true, pulses: [] };
     this.targets.add(t); this.paint(t, now);
     return {
       move: on => { t.on = on; if (on) this.wake(); },
@@ -119,22 +127,22 @@ export class Surface {
     this.next = null;
     const busy = [...this.targets].filter(t => t.on || t.stale), now = this.clock.now();
     if (this.held || !busy.length) return;
-    // Called late: the graphics chip has more important work, so the light leaves it at least that much time.
-    const late = now - this.due; this.rest = late > LATE ? Math.min(500, 2 * late) : 0;
+    // Called late: the machine has more important work, so the light leaves it twice that much time.
+    const late = now - this.due; this.rest = late > LATE ? Math.min(1200, 2 * late) : 0;
     this.last = now; busy.forEach(t => this.paint(t, now)); this.wake();
   };
   private paint(t: Target, now: number) {
-    const { gl, at, canvas } = this, { width, height } = t.pen.canvas;
+    const { gl, at, canvas } = this, [width, height] = sizeFor(t.w, t.h);
     if (!gl || this.lost || gl.isContextLost()) return;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
     t.time += Math.min(0.05, Math.max(0, (now - t.seen) / 1000)); t.seen = now;
     t.pulses = t.pulses.filter(p => now - p.at < PULSE_LIFE * 1000);
     const pulses = new Float32Array(PULSES * 3).fill(-1); t.pulses.forEach((p, i) => pulses.set([p.x, p.y, (now - p.at) / 1000], i * 3));
     gl.viewport(0, 0, width, height);
-    gl.uniform2f(at.size, width, height); gl.uniform1f(at.ratio, t.w / t.h); gl.uniform1f(at.t, t.time);
+    gl.uniform2f(at.size, width, height); gl.uniform1f(at.ratio, t.w / t.h); gl.uniform1f(at.t, t.time); gl.uniform1f(at.down, this.read ? 1 : 0);
     gl.uniform3fv(at.page, t.look.page); gl.uniform3fv(at.hot, t.look.hot); gl.uniform3fv(at.dark, t.look.dark); gl.uniform3fv(at.pulse, pulses);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    t.pen.drawImage(canvas, 0, 0); t.stale = false;
+    t.show(); t.stale = false;
   }
   end() { this.next?.(); this.held = true; this.targets.clear(); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
 }

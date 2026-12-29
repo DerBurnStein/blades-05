@@ -40,10 +40,10 @@ export function entriesFor(id: BladeId, app: App): Entry[] {
       item('center', app.xbox ? 'Media Center' : 'Steam Media', 'center', 'Steam\'s own page for everything you recorded.', away(() => navigate('/media'))),
     ];
     case 'system': return [
-      item('steam', 'Console Settings', 'console', <Points lead="Edit your console settings, including:" points={['Display', 'Audio', 'Network', 'Controller', 'and more']}/>, away(() => navigate('/settings'))),
+      item('steam', 'Console Settings', 'console', <Points lead="Edit your console settings, including:" points={['Display', 'Audio', 'Network', 'Controller', 'and more']}/>, () => app.steamSettings()),
       item('family', 'Family Settings', 'family', 'Steam Families: who shares your games, and what children may play.', away(() => openWeb('https://store.steampowered.com/account/familymanagement'))),
-      item('memory', 'Memory', 'memory', 'See what fills your storage, and move or remove games.', away(() => navigate('/settings/storage'))),
-      item('network', 'Network Settings', 'network', 'Connect to a wireless network or check the connection.', away(() => navigate('/settings/internet'))),
+      item('memory', 'Memory', 'memory', 'See what fills your storage, and move or remove games.', () => app.steamSettings('storage')),
+      item('network', 'Network Settings', 'network', 'Connect to a wireless network or check the connection.', () => app.steamSettings('internet')),
       item('settings', 'Dashboard Settings', 'setup', <Points lead="Make this dashboard yours:" points={['Sounds', 'Steam and ... buttons', 'Moving background', 'Blade order and names']}/>, () => app.open({ kind: 'settings' })),
       item('themes', 'ThemeHub Options', 'themes', 'Change theme, wallpaper and other ThemeHub options.', away(() => home.openSettings())),
       item('downloads', 'Active Downloads', 'download', 'Watch, pause and resume downloads.', () => app.open({ kind: 'downloads' })),

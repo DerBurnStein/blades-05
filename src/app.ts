@@ -14,12 +14,14 @@ export type PageRef =
   | { kind: 'shots'; title: string; urls: string[] }
   | { kind: 'store'; tab: string; title: string }
   | { kind: 'music'; album?: string }
-  | { kind: 'settings'; section?: string };
+  | { kind: 'settings'; section?: string }
+  /** Nothing but the light: Steam's own settings are about to cover it. */ | { kind: 'steam' };
 
 export interface App {
   /** The console's own names and logos are on. */ xbox: boolean;
   home: HomeApi; request: HostRequest; prefs: Prefs; blade: BladeDef; card: Card;
   /** The game that is running behind the dashboard. */ running: Running | null;
+  /** Panels only, over a game or one of Steam's own pages. */ over?: boolean;
   /** Design height of the stage (800 on the Deck, 720 docked at 16:9). */ H: number;
   animate: boolean;
   setPrefs(p: Partial<Prefs>): void;
@@ -30,6 +32,7 @@ export interface App {
   closePanel(): void;
   options(g: Game): void;
   /** Steam's own page for a game: plug-ins and controller layouts live there. */ steamPage(appid: number): void;
+  /** A page of Steam's settings (dressed as one of ours, see native/pageSkin.ts). */ steamSettings(page?: string): void;
   /** Opens a panel page on the left. */ guide(root: string): void;
   /** Steam's own menu, on purpose. */ native(side: Side, tab?: number): void;
   /** Selections by page, so Back always lands where you left. */ memory: Map<string, number>;

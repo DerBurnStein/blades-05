@@ -7,9 +7,11 @@ import { pack } from '../tools/pack.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..'), cache = resolve(root, '.cache/harness'), tmp = resolve(cache, 'tmp');
 const AT_ONCE = 3, LIMIT = 180; // seconds for one job
-// Pages are drawn by the processor in these tests, so more at once makes all of them slower.
+// Pages are drawn by the processor in these tests, so more at once makes all of them slower: five were too many for 20 threads.
 /** Files that can do a share of their work: started this many times with PART=1/n, 2/n... */
-const PARTS = { 'align.test.mjs': 3, 'ui.test.mjs': 2 };
+const PARTS = { 'align.test.mjs': 3, 'panels.test.mjs': 2, 'ui.test.mjs': 2 };
+/** Files with checks that measure speed: once more with PART=alone, after everything else, one by one. */
+const ALONE = ['ui.test.mjs'];
 const wanted = process.argv.slice(2), dist = resolve(root, 'dist'), times = resolve(cache, 'times.json');
 mkdirSync(tmp, { recursive: true });
 
@@ -41,8 +43,9 @@ const run = file => new Promise(done => {
   });
 });
 
-const queue = [...tests], results = [];
+const queue = [...tests], last = ALONE.filter(f => tests.some(t => t.startsWith(f))).map(f => `${f} alone`), results = [];
 await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let f; (f = queue.shift());) results.push(await run(f)); }));
+for (const f of last) results.push(await run(f));
 writeFileSync(times, JSON.stringify(took));
 const failed = results.filter(ok => !ok).length;
 console.log(`${results.length - failed} of ${results.length} passed in ${secs(Date.now() - start)}`);

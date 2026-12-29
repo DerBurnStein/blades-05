@@ -1,11 +1,11 @@
 // Blades '05: entry point. Exports what ThemeHub's Native API v1 expects.
 import * as React from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { asset, Stage, ThemeRoot, type Destination, type Game, type HomeProps, type PageProps, type Press } from 'themehub/native';
+import { ThemeRoot, type Destination, type Game, type HomeProps, type PageProps, type Press } from 'themehub/native';
 import type { App, InputSlot, PageRef } from './app';
 import { clamp, launch } from './app';
-import { createSfx, type Sfx } from './audio/engine';
-import { LeftRail, RightRail, Spine, SpineDefs } from './chrome/Spine';
+import { named, paint, quiet, session, Shell, sound, useBase } from './base';
+import { LeftRail, RightRail, Spine } from './chrome/Spine';
 import { Wash, type WaveSlot } from './chrome/Wash';
 import { endWaves, holdWaves } from './chrome/waves';
 import { dropCovers, useRested } from './components/Art';
@@ -14,77 +14,26 @@ import { GamerCard, Legend, Toast, type LegendItem } from './components/Chrome';
 import { Emblem, Ripples, TwoLine } from './components/Emblem';
 import { BladeInfo, GamePreview } from './components/Preview';
 import { RecessedList } from './components/RecessedList';
-import { cleanPrefs, savePrefs } from './config/prefs';
-import { alpha, BLADES, BLADE_ORDERS, GEOMETRY, LABEL_SETS, mix, TIMING, type BladeDef, type BladeId } from './config/theme';
+import { savePrefs } from './config/prefs';
+import { BLADE_ORDERS, GEOMETRY, LABEL_SETS, mix, TIMING, type BladeDef, type BladeId } from './config/theme';
 import { entriesFor, welcome } from './data/blades';
-import { navigate, openWeb, repOf, scoreOf, useRequest, zoneOf } from './data/steam';
+import { navigate, openWeb, useRequest } from './data/steam';
 import { adsOf, asGame, useAds, type StoreItem } from './data/store';
-import { Brand, IconDefs } from './icons/icons';
 import { useSteamMenus, type Side } from './input/steamMenus';
 import { checkNative, setGames, startNative } from './native';
 import { launching, leaveLaunch } from './native/launch';
-import { showGame, useRunning, type Running } from './native/windows';
+import { keepHome } from './native/panels';
+import { showGame, type Running } from './native/windows';
 import { PageView } from './pages/pages';
 import { SidePanel } from './panels/SidePanel';
 import { items, usePanels, type Notice } from './panels/guide';
-import { styles } from './styles';
 
 const { railLeft, railRight, tab, tabRight, row: ROW } = GEOMETRY;
 /** Where the edges run to when a page takes the whole screen: every stack bunches up on its way to one point. */
 const GONE = { left: -125, right: 1310 };
 
-let sfx: Sfx | null = null;
-const sound = () => (sfx ??= createSfx(path => asset(path)));
-
-/** Where you were, kept while ThemeHub remounts the home (after a game, for instance). */
-interface Session { blade: BladeId; sel: Partial<Record<BladeId, number>>; memory: Map<string, number>; greeted?: boolean }
-const SESSION = Symbol.for('blades-05.session');
-const session = (): Session => ((globalThis as any)[SESSION] ??= { blade: 'live', sel: {}, memory: new Map() });
-
-/** Blades under their chosen names. Always the same object for the same name, so nothing redraws for it. */
-const names = new Map<string, BladeDef>();
-const named = (id: BladeId, set: string): BladeDef => {
-  const label = LABEL_SETS[set]?.labels[id];
-  if (!label) return BLADES[id];
-  const key = `${id}:${label}`, known = names.get(key) ?? { ...BLADES[id], title: label, spine: label };
-  names.set(key, known); return known;
-};
 /** Tells one open page from another, without the pictures some carry along. */
 const pageKey = (p: PageRef) => JSON.stringify(p, (k, v) => (k === 'game' || k === 'urls' ? undefined : v));
-/** Colours the stylesheet needs, for everything inside one blade or page. */
-const paint = ({ id, color: c }: BladeDef) => (paints[id] ??= {
-  '--ink': c.ink, '--rule': alpha(mix(c.ink, c.dark, 0.35), 0.5), '--shade': alpha(c.ink, 0.5), '--deep': alpha(c.ink, 0.82), '--pale': c.icon[0], '--cast': c.icon[1],
-} as React.CSSProperties);
-const paints: Partial<Record<BladeId, React.CSSProperties>> = {};
-
-/** Everything the home and the host-opened pages have in common. */
-function useBase({ home, theme }: HomeProps) {
-  const root = useRef<HTMLDivElement>(null), [H, setH] = useState(800), [calm, setCalm] = useState(false);
-  const raw = home.settings.frameData?.[theme.id], prefs = useMemo(() => cleanPrefs(raw), [raw]);
-  const card = useMemo(() => { const { games } = home.library; return { score: scoreOf(games), rep: repOf(games), zone: zoneOf(games) }; }, [home.library]);
-  const running = useRunning();
-  useLayoutEffect(() => {
-    const el = root.current, view = el?.ownerDocument.defaultView as (Window & typeof globalThis) | null;
-    if (!el || !view) return;
-    const measure = () => { if (el.clientHeight > 300) setH(el.clientHeight); };
-    const quiet = view.matchMedia('(prefers-reduced-motion: reduce)'), motion = () => setCalm(quiet.matches);
-    const watch = new view.ResizeObserver(measure); watch.observe(el); measure(); motion();
-    quiet.addEventListener('change', motion);
-    sound().attach(view);
-    return () => { watch.disconnect(); quiet.removeEventListener('change', motion); };
-  }, []);
-  const { sounds, sfxVolume } = home.settings;
-  useEffect(() => { sound().configure({ enabled: sounds, volume: clamp(sfxVolume, 0, 100) / 100, groups: prefs.cues, fallback: prefs.fallback }); }, [sounds, sfxVolume, prefs]);
-  useEffect(() => { void sound().preload(); }, []);
-  const css = useMemo(() => styles(f => asset(`assets/${f}`)), []);
-  return { root, H, prefs, card, running, xbox: LABEL_SETS[prefs.labels].brand === 'xbox', css, animate: home.settings.animations && !calm };
-}
-
-/** The root's own colours never change: a change up here would restyle every element below it. */
-const Shell = ({ base, deep, paging, hold, children }: { base: ReturnType<typeof useBase>; deep?: boolean; /** A page is making way for the blades again. */ paging?: boolean; hold?: boolean; children: React.ReactNode }) =>
-  <Stage background="#d9d9da"><div ref={base.root} className="b5" data-h={base.H < 780 ? '720' : '800'} data-animate={base.animate} data-deep={deep} data-paging={paging} data-hold={hold}>
-    <style>{base.css}</style><IconDefs/><SpineDefs/><Brand.Provider value={LABEL_SETS[base.prefs.labels].brand}>{children}</Brand.Provider></div></Stage>;
-
 /** What can be focused on a blade, top to bottom. */
 type Stop = { kind: 'card' | 'banner' | 'ad' | 'tray' } | { kind: 'row'; /** In the blade's list of entries, tiles included. */ row: number };
 /** The game in the tray: the one that is running, or the one played last. */
@@ -116,7 +65,9 @@ function Home(props: HomeProps) {
 
   const showPanel = (side: Side, root: string) => { if (panel?.side !== side || panel.root !== root) { sound().play('guideOpen'); setPanel({ side, root }); } };
   const closePanel = () => { if (panel) { sound().play('guideClose'); setPanel(null); } };
-  const leavePages = () => { if (pages.length) { setClosing(pages[pages.length - 1]); setPages([]); } };
+  // The blades slide out as for a page of ours, then Steam opens its settings on the same light.
+  const going = useRef<ReturnType<typeof setTimeout>[]>([]), stay = () => { going.current.forEach(clearTimeout); going.current = []; };
+  const leavePages = () => { stay(); if (pages.length) { setClosing(pages[pages.length - 1]); setPages([]); } };
   const native = useSteamMenus(side => {
     if (home.busy || !(side === 'left' ? prefs.steamButton : prefs.quickAccess)) return false;
     if (panel?.side === side) closePanel(); else showPanel(side, side === 'left' ? 'guide' : 'quick');
@@ -132,6 +83,12 @@ function Home(props: HomeProps) {
     dashboard: () => { closePanel(); leavePages(); },
     options: g => { setSubject(g); showPanel('right', 'options'); },
     guide: root => showPanel('left', root), steamPage: id => navigate(`/library/app/${id}`),
+    steamSettings: to => {
+      const path = `/settings${to ? `/${to}` : ''}`; stay();
+      if (!animate || !prefs.steamPages) { app.play('select'); return navigate(path); }
+      app.open({ kind: 'steam' });
+      going.current = [setTimeout(() => navigate(path), TIMING.page + 70), setTimeout(() => { setClosing(null); setPages([]); }, TIMING.page + 1200)];
+    },
   };
   const back = () => { app.play('back'); if (pages.length > 1) setPages(s => s.slice(0, -1)); else leavePages(); };
   const panels = usePanels(app, { left: panel?.side === 'left', right: panel?.side === 'right' }, subject);
@@ -153,6 +110,13 @@ function Home(props: HomeProps) {
   // Steam's own menus and the launch screen. Not undone here: they are needed while a game runs.
   useEffect(() => { setGames(home.library.byId); }, [home.library]);
   useEffect(() => { startNative(theme.id); }, [theme.id, prefs]);
+  useEffect(() => { keepHome({ home, theme, request }); }, [home, theme]);
+  // A panel over a game may ask for one of our pages, before or after the dashboard is back.
+  const arrive = useRef((_: PageRef | null) => {}); arrive.current = p => { setPanel(null); if (p) app.open(p); else leavePages(); };
+  useEffect(() => {
+    const open = mine.visit = p => arrive.current(p), t = setTimeout(() => { const p = mine.next; mine.next = undefined; if (p) open(p); }, 350);
+    return () => { clearTimeout(t); if (mine.visit === open) mine.visit = undefined; };
+  }, []);
   // Once the first blade is up and still, draw what one press can reach, one thing at a time:
   // the other blades, nearest first, then both panels. Whatever is drawn stays drawn.
   const reach = (id: BladeId) => Math.abs(order.indexOf(id) - index);
@@ -300,6 +264,7 @@ const hostPage = (from: PageRef | ((d: Destination) => PageRef), blade: BladeId)
     home, request, prefs: base.prefs, card: base.card, running: base.running, xbox: base.xbox, H: base.H, animate: base.animate, blade: def, memory: session().memory,
     setPrefs: p => savePrefs(theme.id, p), play: (c, v) => sound().play(c, v), cueSource: c => sound().status().cues[c],
     open: p => { sound().play('enter'); setPages(s => [...s, p]); }, dashboard: onClose, closePanel: () => {}, options: g => home.nativeMenu(g), guide: () => {}, native: () => {}, steamPage: id => { navigate(`/library/app/${id}`); onClose(); },
+    steamSettings: to => { navigate(`/settings${to ? `/${to}` : ''}`); onClose(); },
   };
   const back = () => { app.play('back'); if (pages.length > 1) setPages(s => s.slice(0, -1)); else onClose(); };
   return <ThemeRoot onInput={p => slot.current?.(p) ?? false} hints={{ b: 'Back' }}><Shell base={base}>
@@ -316,5 +281,5 @@ export default {
     achievements: hostPage(d => (d.game ? { kind: 'trophies', appid: d.game.appid, game: d.game } : { kind: 'achievements' }), 'games'),
     store: hostPage({ kind: 'store', tab: 'featured', title: 'Spotlight' }, 'store'),
   },
-  dispose() { sfx?.dispose(); sfx = null; endWaves(); dropCovers(); checkNative(); },
+  dispose() { quiet(); endWaves(); dropCovers(); checkNative(); },
 };

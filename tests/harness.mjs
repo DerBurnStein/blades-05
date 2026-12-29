@@ -30,9 +30,10 @@ const { startPreview } = await import('../preview/serve.mjs');
 
 export const BUTTONS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', a: 'Enter', b: 'Escape', x: 'x', y: 'y', menu: 'm', l1: 'q', r1: 'e', l2: 'z', r2: 'c', steam: 'F1', qam: 'F2' };
 
-/** Chrome that can only reach this machine, with WebGL drawn in software so it works the same without a graphics card. */
-export async function launchChrome() {
-  const start = () => chromium.launch({ channel: 'chrome', timeout: 40000, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+/** Chrome that can only reach this machine, with everything drawn in software so it works the same without a graphics card. `gpu`: with it. */
+export async function launchChrome(gpu = false) {
+  const draw = gpu ? ['--enable-gpu', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const start = () => chromium.launch({ channel: 'chrome', timeout: 40000, args: [...draw, '--ignore-gpu-blocklist', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
   // A test once hung for its full 3 minutes before any page opened, which is how long Playwright waits for Chrome by default.
   // Nothing of the theme runs by then, so one more try hides no fault of it.
   return start().catch(e => { if (e.name !== 'TimeoutError') throw e; console.log('  note: Chrome did not start within 40 s; trying once more'); return start(); });
@@ -54,21 +55,22 @@ export function watch(page, ignore = () => false) {
 
 /** Saves a screenshot; tries again when Windows has the old picture open somewhere (a viewer, a virus scan). */
 export async function savePng(page, path) {
-  const data = await page.screenshot(); mkdirSync(dirname(path), { recursive: true });
+  const data = await page.screenshot({ timeout: 30000 }); mkdirSync(dirname(path), { recursive: true });
   for (let left = 10; ; left--) {
     try { writeFileSync(path, data); return path; } catch (e) { if (!left) throw e; await new Promise(r => setTimeout(r, 100)); }
   }
 }
 
-// One Chrome and one server per theme for the whole test file, closed shortly after the last page.
-let browser, pages = 0, idle;
+// One Chrome of each kind and one server per theme for the whole test file, closed shortly after the last page.
+let pages = 0, idle;
+const browsers = new Map();
 const servers = new Map();
 async function shutdown() {
-  const b = browser, s = [...servers.values()]; browser = undefined; servers.clear();
-  await Promise.allSettled([b?.then(x => x.close()), ...s.map(x => x.then(y => y.close()))]);
+  const b = [...browsers.values()], s = [...servers.values()]; browsers.clear(); servers.clear();
+  await Promise.allSettled([...b.map(x => x.then(y => y.close())), ...s.map(x => x.then(y => y.close()))]);
 }
 
-export async function open({ query = {}, viewport = { width: 1280, height: 800 }, entry = process.env.BLADES_ENTRY || undefined, packageDir, ready = true, init } = {}) {
+export async function open({ query = {}, viewport = { width: 1280, height: 800 }, entry = process.env.BLADES_ENTRY || undefined, packageDir, ready = true, init, gpu = false } = {}) {
   clearTimeout(idle); pages++;
   let context;
   const close = async () => {
@@ -80,8 +82,8 @@ export async function open({ query = {}, viewport = { width: 1280, height: 800 }
   try {
     const key = JSON.stringify([entry, packageDir]);
     if (!servers.has(key)) servers.set(key, startPreview({ entry, packageDir }));
-    browser ??= launchChrome();
-    const [server, chrome] = await Promise.all([servers.get(key), browser]);
+    if (!browsers.has(gpu)) browsers.set(gpu, launchChrome(gpu));
+    const [server, chrome] = await Promise.all([servers.get(key), browsers.get(gpu)]);
     context = await chrome.newContext({ viewport });
     const page = await context.newPage(), errors = watch(page);
     if (init) await page.addInitScript(init);
