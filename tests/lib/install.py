@@ -9,9 +9,11 @@ With a catalog, OWNER/REPOSITORY in it is replaced by this test's repository nam
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import socket
 import sys
+import time
 import types
 from urllib.error import HTTPError
 
@@ -22,6 +24,20 @@ def blocked(*_a, **_k):
     raise AssertionError("ThemeHub tried to reach the network")
 socket.socket.connect = blocked
 socket.create_connection = blocked
+
+if sys.platform == "win32":
+    # ThemeHub renames the folder it has just unpacked. Another program that looks at the new files
+    # (a virus scan) makes Windows refuse that for a moment; SteamOS has no such lock. Same rename, tried again.
+    rename = os.rename
+    def patient(src, dst, **kw):
+        for left in range(50, -1, -1):
+            try:
+                return rename(src, dst, **kw)
+            except PermissionError:
+                if not left:
+                    raise
+                time.sleep(0.1)
+    os.rename = patient
 
 warnings = []
 sys.modules["decky"] = types.SimpleNamespace(

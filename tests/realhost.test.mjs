@@ -93,8 +93,10 @@ try {
   const rootClass = await page.evaluate(() => [...document.querySelectorAll('.dht-root[data-dht-theme="native"] [class]')].map(e => String(e.className).split(' ')[0]).find(c => c && !c.startsWith('dht-')));
   assert.ok(rootClass, 'the theme has no element with a class of its own');
   const copies = () => page.evaluate(c => document.getElementsByClassName(c).length, rootClass), alone = await copies();
-  for (const place of ['library', 'friends', 'downloads']) {
-    await changes(`page ${place}`, copies, () => page.evaluate(p => window.__openDestination({ place: p }), place));
+  const owned = { appid: 1000, gameid: '1000', name: 'Sample', installed: true, shortcut: false, kind: 'game', lastPlayed: 0, playtime: 0, art: { portrait: [], landscape: [], hero: [], logo: [] } }; // the first game of ThemeHub's preview library
+  const PAGES = { library: {}, friends: {}, downloads: {}, store: {}, game: { game: owned }, achievements: { game: owned } };
+  for (const [place, more] of Object.entries(PAGES)) {
+    await changes(`page ${place}`, copies, () => page.evaluate(d => window.__openDestination(d), { place, ...more }));
     await page.waitForTimeout(500); await shot(`4-page-${place}`);
     assert.deepEqual(await alerts(), [], `page ${place}`);
     await changes(`B closes the page ${place}`, copies, () => press('Escape'));
@@ -123,48 +125,25 @@ try {
   await shot('6-away');
   await bar(name); await themed(); await page.waitForTimeout(700); await shot('7-back');
   assert.equal(await saved(), kept, 'the saved preference was lost');
-  await changes('right after coming back', text, () => press('ArrowRight'));
+  await changes('left after coming back', text, () => press('ArrowLeft')); // it returns to the blade it was on, the last one
 
   // Pictures of ThemeHub's own sample games: logo files left out of this checkout, and Steam's CDN, which the tests block.
   const samples = /\/preview\/real-game-logos\/|https:\/\/[\w.]+\.steamstatic\.com\/steam\/apps\//;
   assert.ok(cards.length, 'the Hub showed no picture for the theme');
   assert.deepEqual(errors.filter(e => !samples.test(e) && !card.test(e.replace(/^outside request: /, ''))), [], 'the page reported errors');
-  console.log(`PASS realhost: ThemeHub ${report.themeHub} activates the installed package from its Hub, mounts it in its real NativeLayout, passes buttons, opens 3 of its pages, saves a preference (${path.join(' > ')}), lets go of Steam on leaving and brings it back`);
+  console.log(`PASS realhost: ThemeHub ${report.themeHub} activates the installed package from its Hub, mounts it in its real NativeLayout, passes buttons, opens ${Object.keys(PAGES).length} of its pages, saves a preference (${path.join(' > ')}), lets go of Steam on leaving and brings it back`);
 
-  /** Opens pages with X and Y and tries A and Right on their rows, one level deep, until a press changes what the theme saved. */
+  /** The way a person takes: the last blade, its settings, and the first page and row there. Returns the rows used. */
   async function changeAPreference() {
-    const start = await saved(), until = Date.now() + 30000, done = async () => await saved() !== start;
-    const rows = async (depth, trail) => {
-      for (let row = 1; row <= 14 && Date.now() < until; row++) {
-        await page.waitForTimeout(150); // details beside the list follow a moment later
-        const here = await text();
-        await press('Enter'); if (await done()) return [...trail, `A on row ${row}`];
-        if (trail.length) { await press('ArrowRight'); if (await done()) return [...trail, `Right on row ${row}`]; }
-        await page.waitForTimeout(150);
-        if (await text() !== here) {
-          const found = depth > 0 && await rows(depth - 1, [...trail, `row ${row}`]);
-          if (found) return found;
-          await press('Escape'); await page.waitForTimeout(350);
-        }
-        const was = await markup(); await press('ArrowDown'); if (await markup() === was) break;
-      }
-      return undefined;
-    };
+    const row = () => page.evaluate(() => [...document.querySelectorAll('.dht-root[data-dht-theme="native"] [role="option"][aria-selected="true"]')].filter(e => !e.closest('[aria-hidden="true"]')).pop()?.innerText.split('\n')[0].trim() ?? '');
     const turn = async key => { const was = await text(); await press(key); await page.waitForTimeout(450); return await text() !== was; };
-    const tryHere = async blade => {
-      for (const key of ['x', 'y']) {
-        const here = await text();
-        await press(key); await page.waitForTimeout(350);
-        if (await text() === here) continue;
-        const found = await rows(1, [`blade ${blade}`, key.toUpperCase()]); if (found) return found;
-        await press('Escape'); await page.waitForTimeout(350);
-      }
-      return undefined;
-    };
-    // the blade it starts on, then all of them from the left
-    const first = await tryHere('it starts on'); if (first) return first;
-    while (await turn('q'));
-    for (let blade = 1; Date.now() < until; blade++) { const found = await tryHere(blade); if (found) return found; if (!await turn('e')) break; }
-    return undefined;
+    const enter = async () => { await changes('A opens the row', text, () => press('Enter')); await page.waitForTimeout(500); };
+    while (await turn('e'));
+    for (let i = 0; !/dashboard settings/i.test(await row()); i++) { assert.ok(i < 14, `no "Dashboard Settings" on the last blade; at "${await row()}"`); await press('ArrowDown'); await page.waitForTimeout(100); }
+    const path = [await row()]; await enter();
+    await press('ArrowDown'); await page.waitForTimeout(150); // the first page starts with a setting of ThemeHub itself, the second with one of the theme
+    path.push(await row()); await enter();
+    path.push(await row()); await changes('A changes what the theme saved', saved, () => press('Enter'));
+    return path;
   }
 } finally { await chrome.close(); hub.close(); files.close(); }

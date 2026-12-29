@@ -206,6 +206,8 @@ const scene = (name: string, look: Look, w: number, h: number) => SCENES[look.sc
 export const draw = {
   portrait: (name: string, l: Look) => uri(600, 900, scene(name, l, 600, 900) + `<rect y="850" width="600" height="50" fill="#0b0c10" opacity=".86"/><text x="24" y="882" font-family="Verdana, sans-serif" font-size="19" font-weight="700" letter-spacing="3" fill="#e9edf2">${esc((l.maker ?? 'PAPERKITE').toUpperCase())}</text><rect x="548" y="858" width="28" height="34" fill="#fff"/><text x="562" y="883" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#0b0c10">${'EKT'[seedOf(name, l) % 3]}</text>` + title(l.label ?? name, l.type, { x: 34, y: 34, w: 532, h: 250 })),
   landscape: (name: string, l: Look) => uri(460, 215, scene(name, l, 460, 215) + `<defs>${lin('sh', [[0, '#000', 0.62], [0.75, '#000', 0]], 'x1="0" y1="0" x2="1" y2="0"')}</defs><rect width="460" height="215" fill="url(#sh)"/>` + title(l.label ?? name, l.type, { x: 20, y: 34, w: 270, h: 146, anchor: 'start' })),
+  /** The store's large capsule. */
+  capsule: (name: string, l: Look) => uri(616, 353, scene(name, l, 616, 353) + title(l.label ?? name, l.type, { x: 58, y: 18, w: 500, h: 150 })),
   hero: (name: string, l: Look) => uri(1920, 620, scene(name, l, 1920, 620)),
   logo: (name: string, l: Look) => uri(640, 260, title(l.label ?? name, l.type, { x: 24, y: 12, w: 592, h: 236 })),
   /** Screenshot-like picture: a scene with a small score display. */

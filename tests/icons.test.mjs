@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { SPOTS, exportIcons, loadIcons } from '../tools/export-icons.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const NAMES = 'controller library trophy recent disc friends profile messages bell globe store tag star chart calendar download music picture video settings display sound mute brightness buttons palette power sleep restart home steam-menu quick-menu plug search folder info play pause next previous battery check lock console'.split(' ');
+const NAMES = 'spotlight burst controller films card download crown news person chat messages globe joystick trophy music picture video coin center console family memory network display setup games themes tools album pictures videos play next previous sound mute pause back brightness power sleep restart home check clock'.split(' ');
 const BTNS = 'a b x y lb rb menu view dpad guide quick'.split(' ');
-const { Icon, IconDefs, PadButton, Orb, RingLight, Brand, ICON_NAMES, h, render } = await loadIcons();
+const { Icon, IconDefs, PadButton, Orb, RingLight, Brand, EXTRA, ICON_NAMES, h, render } = await loadIcons();
 
 const ids = (s) => [...s.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
 const refs = (s) => [...s.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]);
@@ -49,19 +49,15 @@ const tests = {
     assert.ok(!/display:\s*none/.test(defsMarkup));
     parseXml(defsMarkup, 'defs');
   },
-  'every icon renders in both tones at every size tier'() {
-    for (const name of NAMES) for (const tone of ['full', 'pale']) for (const size of [28, 64, 120]) {
-      const svg = render(h(Icon, { name, size, tone }));
-      check(svg, `${name}/${tone}/${size}`);
-      assert.equal(svg.includes('currentColor'), tone === 'pale', `${name}/${tone}: currentColor use`);
-      assert.match(svg, /aria-hidden="true"/);
+  'every icon renders, takes its colours from the page and casts a shadow'() {
+    for (const name of [...NAMES, ...Object.keys(EXTRA)]) for (const size of [28, 57, 120]) {
+      const svg = render(h(Icon, { name, size })); check(svg, `${name}/${size}`); assert.match(svg, /aria-hidden="true"/);
+      if (name !== 'center') { assert.ok(svg.includes('var(--pale,') && svg.includes('var(--cast,'), `${name}: colours`); assert.match(svg, /translate\(-[\d.]+ [\d.]+\)/, `${name}: shadow falls to the lower left`); }
     }
   },
-  'tones do not leak into each other'() {
-    const before = render(h(Icon, { name: 'trophy', size: 30 }));
-    render(h(Icon, { name: 'trophy', size: 30, tone: 'pale' }));
-    assert.equal(render(h(Icon, { name: 'trophy', size: 30 })), before);
-    assert.ok(!render(h(Orb, { size: 30 })).includes('currentColor'));
+  'the shadow is as wide on every size'() {
+    const px = (size) => { const [, x, y] = render(h(Icon, { name: 'card', size })).match(/translate\(-([\d.]+) ([\d.]+)\)/); return [x * size / 64, y * size / 64]; };
+    const [a, b] = [px(37), px(57)]; for (const i of [0, 1]) assert.ok(Math.abs(a[i] - b[i]) < 0.1, `${a} against ${b}`);
   },
   'pad buttons, active and dimmed'() {
     for (const btn of BTNS) for (const size of [26, 64]) {
@@ -80,7 +76,7 @@ const tests = {
     check(render(h(RingLight, { level: 0.37 })), 'ring level');
   },
   'a screen full of icons has no duplicate ids'() {
-    const page = render(h('div', null, h(IconDefs), NAMES.flatMap((name) => [h(Icon, { key: name, name }), h(Icon, { key: name + 2, name, tone: 'pale' })])));
+    const page = render(h('div', null, h(IconDefs), NAMES.flatMap((name) => [h(Icon, { key: name, name }), h(Icon, { key: name + 2, name, size: 57 })])));
     const all = ids(page); assert.equal(new Set(all).size, all.length);
     for (const r of refs(page)) assert.ok(all.includes(r), `unresolved #${r}`);
   },
@@ -100,7 +96,7 @@ const tests = {
         parseXml(svg, file); assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
         const own = ids(svg); assert.equal(new Set(own).size, own.length, `${file}: duplicate ids`);
         for (const r of refs(svg)) assert.ok(own.includes(r), `${file}: unresolved #${r}`);
-        assert.ok(!/<(filter|text|image|script|style)\b|href=|currentColor/.test(svg), `${file}: forbidden content`);
+        assert.ok(!/<(filter|text|image|script|style)\b|href=|currentColor|var\(/.test(svg), `${file}: forbidden content`);
         assert.equal(svg, await readFile(path.join(tmp, file), 'utf8'), `${file} is stale: run node tools/export-icons.mjs`);
       }
     } finally { await rm(tmp, { recursive: true, force: true }); }

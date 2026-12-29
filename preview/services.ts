@@ -35,7 +35,7 @@ export function makeServices(sample: () => Sample, opts: ServiceOptions, record:
   };
 
   // ── store ──
-  const item = (s: StoreEntry) => ({ id: s.id, name: s.name, header: draw.landscape(s.name, s.look), capsule: draw.hero(s.name, s.look), price: s.price, original: s.original, discount: s.discount, currency: 'USD', free: !!s.free, soon: s.soon, priceText: money(s.price) });
+  const item = (s: StoreEntry) => ({ id: s.id, name: s.name, header: draw.landscape(s.name, s.look), capsule: draw.capsule(s.name, s.look), price: s.price, original: s.original, discount: s.discount, currency: 'USD', free: !!s.free, soon: s.soon, priceText: money(s.price) });
   const owned = (g: Game) => ({ id: g.appid, name: g.name, header: g.art.landscape[0] ?? '', capsule: g.art.hero[0] ?? '', price: 1999, discount: 0, currency: 'USD', free: false, priceText: '$19.99' });
   const tabs: Record<string, () => unknown[]> = {
     featured: () => [...STORE.slice(0, 7).map(item), ...sample().library.games.slice(0, 1).map(owned)],

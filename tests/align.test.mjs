@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import { withPage } from './harness.mjs';
 
+const SETTINGS = ['steam', 'down', 'down', 'a'], CONSOLE = ['steam', 'down', 'down', 'down', 'down', 'down', 'a'];
 const SCREENS = {
-  live: ['down'], games: ['right', 'down', 'down', 'down', 'down'], media: ['right', 'right', 'down', 'down'], system: ['right', 'right', 'right', 'down'], store: ['left', 'down'],
-  library: ['right', 'down', 'a', 'down', 'down'], achievements: ['right', 'down', 'down', 'a', 'down'], messages: ['down', 'a', 'down'], friends: ['down', 'down', 'a', 'down'],
-  specials: ['left', 'down', 'a', 'down'], settings: ['x', 'down'], sounds: ['x', 'a', 'down', 'down'], look: ['x', 'down', 'down', 'down', 'a', 'down'],
-  music: ['right', 'right', 'down', 'a', 'down'], pictures: ['right', 'right', 'down', 'down', 'a', 'down'], 'game options': ['right', 'down', 'down', 'down', 'y', 'down'],
-  guide: ['steam', 'down'], 'guide recent': ['steam', 'down', 'down', 'down', 'a', 'down'], 'guide friends': ['steam', 'down', 'a', 'down'], quick: ['qam', 'down', 'down'], power: ['steam', 'up', 'down', 'down', 'down', 'down', 'down', 'down', 'down', 'down', 'a', 'down'],
+  live: ['down'], games: ['right', 'down', 'down', 'down'], media: ['right', 'right', 'down', 'down'], system: ['right', 'right', 'right', 'down'], store: ['left', 'down', 'down', 'down', 'down', 'down'],
+  library: ['right', 'down', 'a', 'down', 'down'], achievements: ['right', 'down', 'down', 'a', 'down'], messages: ['steam', 'a', 'a', 'down'], friends: ['down', 'down', 'a', 'down'],
+  spotlight: ['left', 'a', 'down'], game: ['right', 'down', 'a', 'x', 'down'], trophies: ['right', 'down', 'a', 'x', 'down', 'a', 'down'], settings: [...SETTINGS, 'down'], sounds: [...SETTINGS, 'a', 'down', 'down'], look: [...SETTINGS, 'down', 'down', 'down', 'a', 'down'],
+  music: ['right', 'right', 'down', 'a', 'down'], pictures: ['right', 'right', 'down', 'down', 'a', 'down'], 'game options': ['right', 'down', 'down', 'down', 'down', 'down', 'y', 'down'],
+  'guide console': [...CONSOLE, 'down'], 'guide recent': [...CONSOLE, 'down', 'a', 'down'], 'guide friends': ['steam', 'down', 'a', 'down'], quick: ['qam', 'down', 'down'], 'sign out': ['x', 'down'],
 };
 const measure = () => {
   const px = n => Math.round(n * 100) / 100, visible = l => { const r = l.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && getComputedStyle(l).visibility === 'visible' && !l.closest('[aria-hidden=true]'); };
@@ -16,7 +17,7 @@ const measure = () => {
     const box = list.querySelector('.b5-list-scroll').getBoundingClientRect();
     const rows = [...list.querySelectorAll('.b5-row')].filter(r => { const b = r.getBoundingClientRect(); return b.top >= box.top - 1 && b.bottom <= box.bottom + 3; });
     const label = r => r.querySelector('.b5-row-label').getBoundingClientRect().left, end = r => { const e = r.querySelector('.b5-switch') ?? r.querySelector('.b5-row-value'); return e && px(e.getBoundingClientRect().right); };
-    const art = r => { const a = r.querySelector('.b5-row-icon svg, .b5-thumb'); if (!a) return null; const b = a.getBoundingClientRect(); return px(b.left + b.width / 2); };
+    const art = r => { const a = r.querySelector('.b5-row-icon svg, .b5-thumb, .b5-trophy'); if (!a) return null; const b = a.getBoundingClientRect(); return px(b.left + b.width / 2); };
     const picked = rows.find(r => r.getAttribute('aria-selected') === 'true'), strip = list.querySelector('.b5-strip').getBoundingClientRect(), at = picked?.getBoundingClientRect();
     const down = list.querySelector('.b5-ledge i[data-end=down]')?.getBoundingClientRect(), rule = list.querySelector('.b5-rows').getBoundingClientRect();
     return { focused: list.dataset.focused, rows: rows.length, labels: [...new Set(rows.map(r => px(label(r))))], ends: [...new Set(rows.map(end).filter(Boolean))], art: [...new Set(rows.map(art).filter(Boolean))],

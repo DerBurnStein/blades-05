@@ -1,12 +1,15 @@
 # Blades '05
 
-The Xbox 360 "Blades" dashboard (2005 to 2008) as a [ThemeHub](https://github.com/Kaal31/benderthemes) theme for the ROG Xbox Ally, Steam Deck and other handhelds. It replaces Steam's home screen and shows your real Steam library.
+The Xbox 360 "Blades" dashboard (2005 to 2008) as a [ThemeHub](https://github.com/Kaal31/benderthemes) theme for the Steam Deck and other SteamOS handhelds. It replaces Steam's home screen and shows your real Steam library.
 
 ![Xbox LIVE blade](docs/screenshots/live.png)
 
 - Five blades: Marketplace, Xbox LIVE, Games, Media and System
-- Moving waves and light behind every blade, and ripples when a blade lands or you press A
+- Moving waves and light behind every blade, and a ripple when a blade lands
+- The console's own list icons, redrawn from pictures of the 2005 dashboard
 - The Steam button opens the Guide on the left; the "..." button opens Quick Settings on the right
+- A page for every game, yours or in the store: achievements, pictures, trailer, facts
+- Steam's own menus in the same look while a game runs, and a themed screen while one starts
 - Blades sounds, timed so the latch "clunk" lands with the blade
 - Your friends, messages, downloads, achievements, store, screenshots, videos and music
 - Works entirely from the controller, and by touch
@@ -16,6 +19,7 @@ The Xbox 360 "Blades" dashboard (2005 to 2008) as a [ThemeHub](https://github.co
 | ![Games](docs/screenshots/games.png) | ![Marketplace](docs/screenshots/marketplace.png) |
 | ![Guide](docs/screenshots/guide.png) | ![Quick Settings](docs/screenshots/quick-settings.png) |
 | ![Media](docs/screenshots/media.png) | ![System](docs/screenshots/system.png) |
+| ![A game of yours](docs/screenshots/game.png) | ![A game in the store](docs/screenshots/store-game.png) |
 
 The games in these pictures are made up.
 
@@ -27,9 +31,9 @@ The games in these pictures are made up.
 - [Decky Loader](https://decky.xyz)
 - ThemeHub 1.10.12 or newer
 
-**ROG Xbox Ally:** ThemeHub is a Decky plugin that looks for Steam in Linux folders, and Decky does not officially support Windows. The theme therefore does not run on the Windows that comes with the Ally; it needs SteamOS or [Bazzite](https://docs.bazzite.gg). On Bazzite, `ujust setup-decky` installs Decky.
+The theme is made for the Steam Deck's 1280 x 800 screen and also fits 16:9 screens. On a handheld that comes with Windows, such as the ROG Xbox Ally, it needs SteamOS or [Bazzite](https://docs.bazzite.gg) first: ThemeHub is a Decky plugin, and Decky does not officially support Windows.
 
-The theme has been tested in a browser with ThemeHub's own code, **not yet on a handheld**. If something misbehaves on yours, please open an issue.
+**How far it is tested:** version 1.0 runs on a Steam Deck. What version 1.1 adds, above all the look of Steam's own menus and the launch screen, has been tested in a browser with ThemeHub's code and Steam's stylesheets, **not yet on a handheld**. If something misbehaves on yours, please open an issue.
 
 ## Install
 
@@ -41,30 +45,56 @@ Install it this way, not by importing the ZIP by hand. ThemeHub only runs the co
 
 ThemeHub downloads without signing in, so this only works while the repository is **public**. It cannot see a private one.
 
+**Updating:** in **Hub → Community**, check this repository for updates, then install the new version.
+
 The repository also offers "Blades '05 (synthesised sounds)": the same theme without any recorded sounds.
 
 ## Controls
 
 | Button | On a blade | On a page | In a side panel |
 | --- | --- | --- | --- |
-| Left / right | Previous / next blade | Change a setting, or jump through a long list | Move a slider |
+| Left / right | Previous / next blade | Change a setting, turn to the next picture or store list, or jump through a long list | Move a slider, or go to the next button |
 | LB / RB | Previous / next blade | Previous / next tab | |
 | Up / down | Move the highlight | Move the highlight | Move the highlight |
 | A | Open or play | Open, play or change | Select or change |
 | B | Steam's own "back" | Back | Back, then close |
-| X | Game details, or Dashboard Settings | Details, where offered | |
-| Y | Options for the selected game | Options, where offered | |
+| X | Sign Out; on Open Tray: game details | Details, where offered | In the Guide: Sign Out |
+| Y | On Open Tray: options, or the windows of the running game | Options, where offered | In the Guide: back to the blades |
 | Steam button | Open the Guide | Open the Guide | Close the Guide |
 | "..." button | Open Quick Settings | Open Quick Settings | Close Quick Settings |
 
 The legend at the bottom of the screen always shows what the buttons do right now.
 
+## What is where
+
+| Blade | Entries |
+| --- | --- |
+| Marketplace | Spotlight, New Arrivals and Game Store open the theme's store lists. Video Store, Redeem Code and Account Management open Steam's own pages. |
+| Xbox LIVE | Inside Xbox opens Steam's news. Friends, and Chat and IM. |
+| Games | Your library, achievements and played games. Open Tray starts the game you played last. |
+| Media | Music, pictures and videos on this device. Media Center opens Steam's recordings page. |
+| System | Console Settings, Memory and Network Settings open Steam's settings. Family Settings opens Steam Families. |
+
+- **Buying** always happens on Steam's own store page. "Add Microsoft Points" opens your Steam Wallet.
+- **Gamerscore** is 10 points for each achievement Steam has loaded. **Rep** starts at three stars and grows with the share of achievements you have earned. **Zone** changes from Recreation to Pro after 1,000 hours of play.
+- **Sign Out** (X) offers Steam's home screen, another Steam account, and sleep, restart and power off.
+- **Steam Game Page** on a game's page leads to Steam's page for it. Plug-ins such as SteamGridDB and the controller layout are found there.
+
+## While a game is running
+
+- **Open Tray** becomes **Now Playing**. A returns to the game, Y lists its windows.
+- **Several windows:** programs such as mod managers open more than one. The list is on the "Now Playing" page of the Guide and Quick Settings, and in Steam's own menu on the left while you are in the game. The game itself is always at the top.
+- **Steam's menus** on both sides wear the theme. Some pages of the "..." menu other than its settings stay dark, so that their text remains readable.
+- **Starting a game** shows a themed screen in place of Steam's page for that game. B leaves it; it also goes away by itself when Steam has something to ask.
+
+These parts change how Steam's own pages look, so a Steam update can undo them until the theme is updated. Both can be switched off in the settings.
+
 ## Settings
 
-**System → Dashboard Settings**, or X on most blades:
+**System → Dashboard Settings**, or **Personal Settings** in the Guide:
 
 - **Sounds:** on/off, volume, a switch for each kind of sound, and what happens when a file is missing
-- **Steam and ... Buttons:** give either button back to Steam
+- **Steam and ... Buttons:** give either button back to Steam, and switch the themed Steam menus or the launch screen off
 - **Display:** animations, moving background, 24-hour clock
 - **Blades:** blade order, and Xbox or neutral names and logos
 
@@ -80,7 +110,7 @@ Steam keeps its normal menus when:
 - a ThemeHub window is open
 - you switched the feature off in the settings
 
-Steam's own menus also stay one step away: **Steam Menu** is at the bottom of the Guide; **Steam Quick Access** and **Decky Plugins** are at the bottom of Quick Settings. The hook is removed when you change to another theme. The code is in [src/input/steamMenus.ts](src/input/steamMenus.ts).
+Steam's own menus also stay one step away: **Steam Menu** is in the Guide under **Xbox 360**; **Steam Quick Access** and **Decky Plugins** are at the bottom of Quick Settings. The hook is removed when you change to another theme. The code is in [src/input/steamMenus.ts](src/input/steamMenus.ts).
 
 ## Sounds
 
@@ -126,8 +156,9 @@ What each blade lists is in [src/data/blades.tsx](src/data/blades.tsx).
 
 ## How it stays quick
 
-- **Movement:** blades and panels move with CSS transforms.
-- **Background:** the waves are drawn at 320 pixels wide, 30 times a second, and only where visible. Without WebGL a simpler CSS version takes over. It can be switched off to save battery.
+- **Movement:** blades, panels and lists move with CSS transforms, and nothing else is redrawn while they do.
+- **Background:** the waves are drawn small, away from the page's own thread, only where visible, and they pause while something slides over them. Without WebGL a simpler CSS version takes over. They can be switched off to save battery.
+- **Covers:** each is shrunk once and kept, so scrolling the library does not unpack full-size pictures.
 - **Lists:** only rows near the screen exist, so 2,000 games cost about as much as 20.
 - **Sounds:** files are decoded in advance and played through Web Audio. A sound that would come more than 150 ms late is dropped.
 - **First use:** both panels and the neighbouring blades are drawn in advance, so the first press is as quick as the next.
@@ -157,8 +188,9 @@ src/            the theme
   pages/        library, friends, store, media, settings and so on
   panels/       Guide and Quick Settings
   input/        Steam and "..." buttons
+  native/       Steam's own menus, window list, launch screen
   audio/        sound table, player, stand-in sounds
-  icons/        icon set
+  icons/        icons, pad buttons, emblem
 preview/        stand-in for ThemeHub in a browser
 tools/          build, pack, screenshots, icon export
 tests/
@@ -178,4 +210,4 @@ ThemeHub registers the theme from two files: [package/theme.json](package/theme.
 - [ThemeHub](https://github.com/Kaal31/benderthemes) by Kaal31
 - Sounds: MC360 2.1 by Team Blackbolt; the originals belong to Microsoft
 - Font: [Play](https://fonts.google.com/specimen/Play), SIL Open Font License ([OFL.txt](package/assets/fonts/OFL.txt))
-- Icons and logo drawings were made for this theme. The Xbox logos they depict belong to Microsoft.
+- Icons and logos are drawn in code after pictures of the console. The originals belong to Microsoft. A few icons that the console never had, such as brightness and sleep, were added in the same style.

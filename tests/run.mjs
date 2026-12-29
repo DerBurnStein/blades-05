@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..')
 const AT_ONCE = 3, LIMIT = 180; // seconds for one job
 // Pages are drawn by the processor in these tests, so more at once makes all of them slower.
 /** Files that can do a share of their work: started this many times with PART=1/n, 2/n... */
-const PARTS = { 'align.test.mjs': 3 };
+const PARTS = { 'align.test.mjs': 3, 'ui.test.mjs': 2 };
 const wanted = process.argv.slice(2), dist = resolve(root, 'dist'), times = resolve(cache, 'times.json');
 mkdirSync(tmp, { recursive: true });
 

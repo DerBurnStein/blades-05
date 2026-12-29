@@ -9,7 +9,7 @@ export interface Palette {
   /** Header and footer bands, top to bottom. */ head: [string, string]; foot: [string, string];
   /** The coloured tab on the active spine. */ tab: string;
   /** Text, rules and shadows on the page. */ ink: string;
-  /** Shading of the pale list icons. */ glyph: string;
+  /** Icons: body and shadow. */ icon: [string, string];
 }
 export interface BladeDef {
   id: BladeId;
@@ -21,11 +21,11 @@ export interface BladeDef {
 }
 
 export const BLADES: Record<BladeId, BladeDef> = {
-  store:  { id: 'store',  title: 'Marketplace',  spine: 'marketplace',  color: { page: ['#f09c62', '#ffa241', '#ff9152', '#ff966e'], hot: '#ffc64a', dark: '#e07f45', head: ['#e18c60', '#db6d2b'], foot: ['#ff6433', '#fa6e4d'], tab: '#dc7a35', ink: '#3b1504', glyph: '#a03c00' } },
-  live:   { id: 'live',   title: 'Xbox LIVE',    spine: 'xbox live',    color: { page: ['#f9ae69', '#fcbf4e', '#ffd562', '#ffdc78'], hot: '#fff36a', dark: '#e59b42', head: ['#f6a468', '#e78630'], foot: ['#ffbb42', '#ffcc5d'], tab: '#f3ae4a', ink: '#3a2204', glyph: '#a34f00' } },
-  games:  { id: 'games',  title: 'Games',        spine: 'games',        color: { page: ['#79cd6a', '#5fe449', '#69e755', '#79df6a'], hot: '#74ff55', dark: '#409f39', head: ['#6fac69', '#429c3a'], foot: ['#3dab33', '#5cb44e'], tab: '#4be52b', ink: '#0f2c0b', glyph: '#14700c' } },
-  media:  { id: 'media',  title: 'Media',        spine: 'media',        color: { page: ['#6a9fd0', '#4097e8', '#50abfb', '#68b7f5'], hot: '#5cb9ff', dark: '#2d70ae', head: ['#677fae', '#3375b2'], foot: ['#34a1fa', '#4c90ee'], tab: '#418fdd', ink: '#0b1d33', glyph: '#0f4a94' } },
-  system: { id: 'system', title: 'System',       spine: 'system',       color: { page: ['#ad86dd', '#ac7cf9', '#a57ff0', '#a68cce'], hot: '#cd92ff', dark: '#7857b2', head: ['#a57ece', '#8957c4'], foot: ['#8062b2', '#7b6e92'], tab: '#9a6ee0', ink: '#1e1233', glyph: '#4a1ea0' } },
+  store:  { id: 'store',  title: 'Marketplace',  spine: 'marketplace',  color: { page: ['#f09c62', '#ffa241', '#ff9152', '#ff966e'], hot: '#ffc64a', dark: '#e07f45', head: ['#e18c60', '#db6d2b'], foot: ['#ff6433', '#fa6e4d'], tab: '#dc7a35', ink: '#3b1504', icon: ['#fbe2cb', '#6b2a06'] } },
+  live:   { id: 'live',   title: 'Xbox LIVE',    spine: 'xbox live',    color: { page: ['#f9ae69', '#fcbf4e', '#ffd562', '#ffdc78'], hot: '#fff36a', dark: '#e59b42', head: ['#f6a468', '#e78630'], foot: ['#ffbb42', '#ffcc5d'], tab: '#f3ae4a', ink: '#3a2204', icon: ['#f6dfb6', '#6b4000'] } },
+  games:  { id: 'games',  title: 'Games',        spine: 'games',        color: { page: ['#79cd6a', '#5fe449', '#69e755', '#79df6a'], hot: '#74ff55', dark: '#409f39', head: ['#6fac69', '#429c3a'], foot: ['#3dab33', '#5cb44e'], tab: '#4be52b', ink: '#0f2c0b', icon: ['#b6e8ae', '#154a0e'] } },
+  media:  { id: 'media',  title: 'Media',        spine: 'media',        color: { page: ['#6a9fd0', '#4097e8', '#50abfb', '#68b7f5'], hot: '#5cb9ff', dark: '#2d70ae', head: ['#677fae', '#3375b2'], foot: ['#34a1fa', '#4c90ee'], tab: '#418fdd', ink: '#0b1d33', icon: ['#bde8ff', '#0d3a66'] } },
+  system: { id: 'system', title: 'System',       spine: 'system',       color: { page: ['#ad86dd', '#ac7cf9', '#a57ff0', '#a68cce'], hot: '#cd92ff', dark: '#7857b2', head: ['#a57ece', '#8957c4'], foot: ['#8062b2', '#7b6e92'], tab: '#9a6ee0', ink: '#1e1233', icon: ['#f7e2ff', '#43256b'] } },
 };
 
 /** `original`: the console's order. `brief`: the live blade first, store last. */
@@ -55,9 +55,10 @@ export const GEOMETRY = {
  * Timing in ms. `blade` is measured, not guessed: the slide recordings run
  * 460-550 ms and their latch "clunk" peaks 370-401 ms in, so the blade lands with it.
  */
-export const TIMING = { blade: 390, panelIn: 300, panelOut: 220, page: 320, focus: 150 };
+export const TIMING = { blade: 390, panelIn: 300, panelOut: 220, page: 460, focus: 150 };
 export const EASE = {
   /** Pulls away, then drives into the latch. */ blade: 'cubic-bezier(.45,.05,.2,1)',
+  /** Blades making room for a full page, and coming back. */ page: 'cubic-bezier(.42,.0,.4,1)',
   out: 'cubic-bezier(.16,.84,.3,1)',
   in: 'cubic-bezier(.5,0,.85,.35)',
 };

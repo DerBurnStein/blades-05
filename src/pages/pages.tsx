@@ -6,9 +6,13 @@ import { launch } from '../app';
 import type { Cue } from '../audio/engine';
 import { Bar } from '../components/RecessedList';
 import { GamePreview, InfoPreview } from '../components/Preview';
+import { GamePage, Shots, Trophies } from './GamePage';
+import { Small } from '../components/Art';
+import { Ripples, TwoLine } from '../components/Emblem';
 import { CUE_GROUPS, type CueGroup, type Prefs } from '../config/prefs';
 import { LABEL_SETS } from '../config/theme';
-import { achievements, lastPlayed, useRequest, type Remote } from '../data/steam';
+import { achievements, lastPlayed, openChat, openWeb, useRequest, type Remote } from '../data/steam';
+import { asGame, priceOf, STORE_TABS, type StoreItem } from '../data/store';
 import { NOTICE_ICON, byPresence, downloadLine, items, nameOf, thumb, type Download, type Friend, type Notice } from '../panels/guide';
 import { ListPage } from './ListPage';
 import type { Row } from '../components/RecessedList';
@@ -17,34 +21,40 @@ interface P { app: App; slot: InputSlot; back(): void }
 const waiting = (r: Remote<unknown>, none: string) => (r.state === 'loading' ? 'Please wait...' : r.state === 'error' ? 'This is not available right now. Try again later.' : none);
 const gameRow = (g: Game): Row => ({ id: String(g.appid), label: g.name, thumb: thumb(g), dim: !g.installed });
 
-function Library({ app, ...p }: P) {
-  const { library } = app.home, [tab, setTab] = useState(app.memory.get('library-tab') ?? 0);
-  const lists = useMemo(() => {
-    const byName = [...library.games].sort((a, b) => a.name.localeCompare(b.name));
-    return [
+type Lib = App['home']['library'];
+interface Shelf { name: string; games: Game[]; rows: Row[] }
+const shelves = new WeakMap<Lib, Shelf[]>(), alphabet = new Intl.Collator();
+/** The library sorted into its tabs. Kept with the library, so opening the page a second time costs nothing. */
+export function shelvesOf(library: Lib): Shelf[] {
+  let lists = shelves.get(library);
+  if (!lists) {
+    const byName = [...library.games].sort((a, b) => alphabet.compare(a.name, b.name));
+    lists = [
       { name: 'All', games: byName }, { name: 'Installed', games: byName.filter(g => g.installed) },
       { name: 'Recent', games: byName.filter(g => g.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed) },
       ...library.collections.filter(c => c.games.length).slice(0, 12).map(c => ({ name: c.name, games: c.games })),
-    ];
-  }, [library]);
-  const index = Math.min(tab, lists.length - 1), games = lists[index].games, rows = useMemo(() => games.map(gameRow), [games]);
+    ].map(({ name, games }) => { let rows: Row[] | undefined; return { name, games, get rows() { return (rows ??= games.map(gameRow)); } }; });
+    shelves.set(library, lists);
+  }
+  return lists;
+}
+/** Played games, latest first. */
+const played = (library: Lib) => shelvesOf(library)[2];
+
+function Library({ app, ...p }: P) {
+  const lists = shelvesOf(app.home.library), [tab, setTab] = useState(app.memory.get('library-tab') ?? 0);
+  const index = Math.min(tab, lists.length - 1), { games, rows } = lists[index];
   return <ListPage {...p} app={app} id="library" title="Games Library" rows={rows} empty="No games in this list."
     tabs={{ names: lists.map(l => l.name), index, set: i => { app.memory.set('library-tab', i); setTab(i); } }}
     preview={i => games[i] && <GamePreview game={games[i]}/>} aLabel={i => (games[i]?.installed ? 'Play' : 'Install')} onA={i => launch(app, games[i])}
     onX={i => app.open({ kind: 'game', appid: games[i].appid })} onY={i => app.options(games[i])}/>;
 }
 
-function GamePage({ app, appid, ...p }: P & { appid: number }) {
-  const g = app.home.library.byId.get(appid), home = app.home;
-  if (!g) return <ListPage {...p} app={app} id="game" title="Game" rows={[]} empty="This game is no longer in your library."/>;
-  const acts: [Row, () => void][] = [
-    [{ id: 'play', label: g.installed ? 'Play Game' : 'Install Game', icon: g.installed ? 'play' : 'download' }, () => { app.play('select'); home.launch(g); }],
-    [{ id: 'steam', label: 'Steam Game Page', icon: 'info' }, () => { app.play('select'); home.details(g); }],
-    [{ id: 'shots', label: 'Pictures', icon: 'picture' }, () => { app.play('select'); home.openMedia(g.appid); }],
-    ...(g.shortcut ? [] : [[{ id: 'trailer', label: 'Watch Trailer', icon: 'video' }, () => { app.play('select'); home.playTrailer(g); }] as [Row, () => void]]),
-    [{ id: 'more', label: 'More Options', icon: 'steam-menu' }, () => { app.play('select'); home.nativeMenu(g); }],
-  ];
-  return <ListPage {...p} app={app} id={`game-${appid}`} title={g.name} rows={acts.map(a => a[0])} onA={i => acts[i][1]()} preview={() => <GamePreview game={g}/>}/>;
+function Played({ app, ...p }: P) {
+  const { games, rows } = played(app.home.library);
+  return <ListPage {...p} app={app} id="played" title="Played Games" rows={rows} empty="Nothing played yet."
+    preview={i => games[i] && <GamePreview game={games[i]}/>} aLabel={i => (games[i]?.installed ? 'Play' : 'Install')} onA={i => launch(app, games[i])}
+    onX={i => app.open({ kind: 'game', appid: games[i].appid })} onY={i => app.options(games[i])}/>;
 }
 
 function Achievements({ app, ...p }: P) {
@@ -52,22 +62,22 @@ function Achievements({ app, ...p }: P) {
     .sort((x, y) => y.a.unlocked / y.a.total - x.a.unlocked / x.a.total || x.g.name.localeCompare(y.g.name)), [app.home.library]);
   return <ListPage {...p} app={app} id="achievements" title="Achievements" empty="Steam has not loaded any achievement progress yet."
     rows={list.map(({ g, a }) => ({ id: String(g.appid), label: g.name, thumb: thumb(g), value: `${a.unlocked} / ${a.total}` }))}
-    preview={i => list[i] && <GamePreview game={list[i].g}/>} aLabel="Details" onA={i => app.open({ kind: 'game', appid: list[i].g.appid })} onY={i => app.options(list[i].g)}/>;
+    preview={i => list[i] && <GamePreview game={list[i].g}/>} onA={i => app.open({ kind: 'trophies', appid: list[i].g.appid })} onX={i => app.open({ kind: 'game', appid: list[i].g.appid })} onY={i => app.options(list[i].g)}/>;
 }
 
 function Friends({ app, ...p }: P) {
   const r = useRequest<Friend[]>(app.request, 'friends', {}, [], x => items(x).sort(byPresence), { every: 15000 });
   return <ListPage {...p} app={app} id="friends" title="Friends" empty={waiting(r, 'No friends to show.')}
-    rows={r.data.map(f => ({ id: f.id, label: f.name, icon: 'profile', dim: !f.online, value: f.game ? 'Playing' : f.online ? 'Online' : 'Offline' }))}
+    rows={r.data.map(f => ({ id: f.id, label: f.name, icon: 'person', dim: !f.online, value: f.game ? 'Playing' : f.online ? 'Online' : 'Offline' }))}
     preview={i => { const f = r.data[i], g = f?.appid ? app.home.library.byId.get(f.appid) : undefined;
       return f && <><InfoPreview title={f.name}>{f.game ? `Playing ${f.game}` : f.online ? 'Online now' : 'Offline'}{g ? '. You own this game too.' : ''}</InfoPreview></>; }}
-    aLabel="Chat" onA={() => { app.play('select'); try { (globalThis as any).DFL?.Navigation?.NavigateToChat?.(); } catch { app.play('error'); } }}/>;
+    x={{ label: 'Messages', run: () => app.open({ kind: 'messages' }) }} aLabel="Chat" onA={() => app.play(openChat() ? 'select' : 'error')}/>;
 }
 
 function Messages({ app, ...p }: P) {
   const r = useRequest<Notice[]>(app.request, 'notifications', {}, [], items, { every: 15000 });
   return <ListPage {...p} app={app} id="messages" title="Messages" empty={waiting(r, 'You have no messages.')}
-    rows={r.data.map(n => ({ id: n.id, label: n.title, icon: NOTICE_ICON[n.kind] ?? 'bell', value: n.unread ? 'New' : '' }))}
+    rows={r.data.map(n => ({ id: n.id, label: n.title, icon: NOTICE_ICON[n.kind] ?? 'news', value: n.unread ? 'New' : '' }))}
     preview={i => r.data[i] && <InfoPreview title={r.data[i].title}>{r.data[i].body}</InfoPreview>}/>;
 }
 
@@ -83,21 +93,23 @@ function Downloads({ app, ...p }: P) {
     aLabel="Pause / Resume" onA={i => { const d = r.data[i]; if (d.completed) app.play('error'); else toggle(d); }}/>;
 }
 
-export const STORE_TABS: [string, string][] = [['featured', 'Featured'], ['specials', 'Specials'], ['top', 'Top Sellers'], ['new', 'New Releases'], ['soon', 'Coming Soon']];
-export interface StoreItem { id: number; name: string; header: string; capsule?: string; priceText?: string; discount?: number; soon?: boolean }
-function Store({ app, tab, ...p }: P & { tab: string }) {
+const StoreThumb = ({ item }: { item: StoreItem }) => { const urls = [item.header, item.capsule].filter((u): u is string => !!u);
+  return <Small id={item.id} urls={urls} className="b5-thumb" plain={urls[0] ? <img className="b5-thumb" src={urls[0]} alt="" decoding="async" draggable={false} style={{ objectFit: 'cover' }}/> : <span className="b5-thumb"/>}/>; };
+function Store({ app, tab, title, ...p }: P & { tab: string; title: string }) {
   const [index, setIndex] = useState(() => app.memory.get('store-tab') ?? Math.max(0, STORE_TABS.findIndex(t => t[0] === tab)));
-  const r = useRequest<StoreItem[]>(app.request, 'store', { tab: STORE_TABS[index][0] }, [], items);
-  const price = (s: StoreItem) => (s.soon ? 'Soon' : [s.discount ? `-${s.discount}%` : '', s.priceText ?? ''].filter(Boolean).join('  '));
-  return <ListPage {...p} app={app} id="store" title={app.blade.title} empty={waiting(r, 'Nothing here right now.')} tabs={{ names: STORE_TABS.map(t => t[1]), index, set: i => { app.memory.set('store-tab', i); setIndex(i); } }}
-    rows={r.data.map(s => ({ id: String(s.id), label: s.name, icon: s.discount ? 'tag' : 'store', value: price(s) }))}
-    preview={i => r.data[i] && <StorePreview app={app} item={r.data[i]} price={price(r.data[i])}/>}
-    aLabel="View in Store" onA={i => { app.play('select'); app.request('checkout', { appid: r.data[i].id }).catch(() => app.play('error')); }}/>;
+  const r = useRequest<StoreItem[]>(app.request, 'store', { tab: STORE_TABS[index][0] }, [], items), moving = app.animate && app.prefs.ambient, rings = <Ripples moving={moving} size={210} period={11} color="#d9d23a"/>;
+  return <ListPage {...p} app={app} id="store" title={title} empty={waiting(r, 'Nothing here right now.')} tabs={{ names: STORE_TABS.map(t => t[1]), index, set: i => { app.memory.set('store-tab', i); setIndex(i); } }}
+    hero={<>{rings}<span>{rings}</span><TwoLine words="Market Space" inside={app.blade.color.page[1]} width={158}/></>}
+    rows={r.data.map(s => ({ id: String(s.id), label: s.name, sub: ['Game', priceOf(s)].filter(Boolean).join('  |  '), thumb: <StoreThumb item={s}/> }))}
+    preview={i => r.data[i] && <StoreDetail app={app} item={r.data[i]}/>}
+    y={{ label: `${app.blade.title} Home`, run: () => { app.play('back'); app.dashboard(); } }} x={{ label: app.xbox ? 'Add Microsoft Points' : 'Add Funds', run: () => { app.play('select'); openWeb('https://store.steampowered.com/steamaccount/addfunds'); } }}
+    onA={i => app.open({ kind: 'game', appid: r.data[i].id, game: asGame(r.data[i]) })}/>;
 }
-function StorePreview({ app, item, price }: { app: App; item: StoreItem; price: string }) {
-  const d = useRequest<any>(app.request, 'storeDetails', { appid: item.id }, null, x => x);
-  const facts = [d.data?.genres?.slice(0, 3).join(', '), d.data?.release, d.data?.developers?.[0]].filter(Boolean).join('  |  ');
-  return <InfoPreview title={item.name} image={item.header || item.capsule}>{price && <p>{price}</p>}{facts && <p>{facts}</p>}<p>{d.data?.short ?? ''}</p></InfoPreview>;
+function StoreDetail({ app, item }: { app: App; item: StoreItem }) {
+  const { data: d } = useRequest<any>(app.request, 'storeDetails', { appid: item.id }, null, x => x), price = priceOf(item);
+  return <div className="b5-detail"><header>{item.name}</header>
+    <section>{d?.metacritic ? <p>Rating: {d.metacritic} of 100</p> : null}{price && <p>Price: {price}</p>}</section>
+    <section>{[d?.publishers?.[0] ?? d?.developers?.[0], d?.genres?.slice(0, 3).join(', '), d?.release && `Released: ${d.release}`].filter(Boolean).map((t: string) => <p key={t}>{t}</p>)}{d?.short && <p className="b5-detail-text">{d.short}</p>}</section></div>;
 }
 
 interface Shot { appid: number; url: string; created: number; caption: string }
@@ -128,7 +140,7 @@ function Music({ app, album, ...p }: P & { album?: string }) {
     preview={i => open?.tracks[i] && <InfoPreview title={open.tracks[i].title}>{[open.artist, open.name].filter(Boolean).join(', ')}</InfoPreview>}
     aLabel="Play" onA={i => { app.play('select'); void audio({ action: 'play', albumId: album, index: i }); }} xLabel="Pause / Resume" onX={() => { app.play('toggle'); void audio({ action: 'toggle' }); }}/>;
   return <ListPage {...p} app={app} id="music" title="Music" empty={waiting(r, 'No music found on this device.')}
-    rows={r.data.map(a => ({ id: a.id, label: a.name, icon: 'disc', value: `${a.tracks.length} tracks` }))}
+    rows={r.data.map(a => ({ id: a.id, label: a.name, icon: 'album', value: `${a.tracks.length} tracks` }))}
     preview={i => r.data[i] && <InfoPreview title={r.data[i].name}>{r.data[i].artist ?? ''}</InfoPreview>} onA={i => app.open({ kind: 'music', album: r.data[i].id })}/>;
 }
 
@@ -144,7 +156,7 @@ interface Setting { row: Row; text: React.ReactNode; a(): void; adjust?(d: -1 | 
 function Settings({ app, section, ...p }: P & { section?: string }) {
   const s = app.home.settings, { prefs } = app;
   const flag = (id: string, label: string, icon: Row['icon'], on: boolean, text: string, set: (v: boolean) => void): Setting => ({ row: { id, label, icon, on }, text, a: () => { set(!on); app.play('toggle'); } });
-  const pref = <K extends 'steamButton' | 'quickAccess' | 'ambient'>(k: K, label: string, icon: Row['icon'], text: string) => flag(k, label, icon, prefs[k], text, v => app.setPrefs({ [k]: v } as Partial<Prefs>));
+  const pref = <K extends 'steamButton' | 'quickAccess' | 'steamMenus' | 'launchScreen' | 'ambient'>(k: K, label: string, icon: Row['icon'], text: string) => flag(k, label, icon, prefs[k], text, v => app.setPrefs({ [k]: v } as Partial<Prefs>));
   const choice = <T extends string>(id: string, label: string, icon: Row['icon'], value: T, all: [T, string][], text: string, set: (v: T) => void): Setting => {
     const step = (d: number) => set(all[(all.findIndex(x => x[0] === value) + d + all.length) % all.length][0]);
     return { row: { id, label, icon, value: all.find(x => x[0] === value)?.[1] }, text, a: () => { step(1); app.play('toggle'); }, adjust: step };
@@ -154,9 +166,9 @@ function Settings({ app, section, ...p }: P & { section?: string }) {
   const sections: Record<string, { title: string; list: Setting[] }> = {
     root: { title: 'Dashboard Settings', list: [
       page('sounds', 'Sounds', 'sound', 'Volume, mute and a switch for every kind of dashboard sound.'),
-      page('buttons', 'Steam and ... Buttons', 'buttons', 'Choose what the Steam button and the ... button open while the dashboard is on screen.'),
+      page('buttons', 'Steam and ... Buttons', 'controller', 'Choose what the Steam button and the ... button open while the dashboard is on screen.'),
       page('display', 'Display', 'display', 'Animations, the moving background and the clock.'),
-      page('look', 'Blades', 'palette', 'Blade order and names.'),
+      page('look', 'Blades', 'themes', 'Blade order and names.'),
     ] },
     sounds: { title: 'Sounds', list: [
       flag('all', 'Dashboard Sounds', s.sounds ? 'sound' : 'mute', s.sounds, 'Turns every dashboard sound on or off.', v => updateSettings({ sounds: v })),
@@ -164,20 +176,22 @@ function Settings({ app, section, ...p }: P & { section?: string }) {
       ...CUE_GROUPS.map((g): Setting => { const [label, cue, text] = GROUPS[g], src = app.cueSource(cue);
         return { ...flag(g, label, 'music', prefs.cues[g], '', () => {}), text: <><p>{text}</p><p>{src === 'file' ? 'Playing from the theme\'s sound file.' : src === 'synth' ? 'No sound file for this one: using the built-in stand-in.' : src === 'silent' ? 'No sound file: silent.' : 'Loading...'}</p></>,
           a: () => { const on = !prefs.cues[g]; app.setPrefs({ cues: { ...prefs.cues, [g]: on } }); if (!on) app.play('toggle'); else setTimeout(() => app.play(cue, 1), 60); } }; }),
-      choice('fallback', 'Missing Sound Files', 'info', prefs.fallback, [['synth', 'Stand-in'], ['silent', 'Silent']], 'What to do when a sound file is missing or cannot be read.', v => app.setPrefs({ fallback: v })),
+      choice('fallback', 'Missing Sound Files', 'album', prefs.fallback, [['synth', 'Stand-in'], ['silent', 'Silent']], 'What to do when a sound file is missing or cannot be read.', v => app.setPrefs({ fallback: v })),
     ] },
     buttons: { title: 'Steam and ... Buttons', list: [
-      pref('steamButton', 'Steam Button Opens Guide', 'steam-menu', 'Off: the Steam button opens the normal Steam menu. You can always reach the Steam menu from the bottom of the Guide.'),
-      pref('quickAccess', '... Button Opens Quick Settings', 'quick-menu', 'Off: the ... button opens Steam\'s Quick Access. You can always reach Quick Access and Decky from the bottom of Quick Settings.'),
+      pref('steamButton', 'Steam Button Opens Guide', 'setup', 'Off: the Steam button opens the normal Steam menu. You can always reach the Steam menu from the bottom of the Guide.'),
+      pref('quickAccess', '... Button Opens Quick Settings', 'tools', 'Off: the ... button opens Steam\'s Quick Access. You can always reach Quick Access and Decky from the bottom of Quick Settings.'),
+      pref('steamMenus', 'Themed Steam Menus', 'console', 'Steam\'s own menus get this look too: the Steam menu and Quick Access, also while a game is running.'),
+      pref('launchScreen', 'Themed Launch Screen', 'play', 'Shown while a game starts, instead of Steam\'s page for that game. Press B to leave it.'),
     ] },
     display: { title: 'Display', list: [
       flag('anim', 'Animations', 'display', s.animations, 'Blade slides, panels and list movement.', v => updateSettings({ animations: v })),
       pref('ambient', 'Moving Background', 'brightness', 'Waves, beams of light and ripples behind each blade. Turn it off to save a little battery.'),
-      flag('clock', '24-Hour Clock', 'recent', s.clock24, 'Used in the Guide and Quick Settings.', v => updateSettings({ clock24: v })),
+      flag('clock', '24-Hour Clock', 'clock', s.clock24, 'Used in the Guide and Quick Settings.', v => updateSettings({ clock24: v })),
     ] },
     look: { title: 'Blades', list: [
-      choice('order', 'Blade Order', 'console', prefs.order, [['original', 'Original'], ['brief', 'Live First']], 'Original keeps the console\'s order, with the store on the far left. Live First puts the store on the far right.', v => app.setPrefs({ order: v })),
-      choice('labels', 'Blade Names', 'palette', prefs.labels, Object.entries(LABEL_SETS).map(([k, v]) => [k, v.name]), 'Xbox: the console\'s own names and logos. Neutral: made-up names and a plain orb.', v => app.setPrefs({ labels: v })),
+      choice('order', 'Blade Order', 'themes', prefs.order, [['original', 'Original'], ['brief', 'Live First']], 'Original keeps the console\'s order, with the store on the far left. Live First puts the store on the far right.', v => app.setPrefs({ order: v })),
+      choice('labels', 'Blade Names', 'news', prefs.labels, Object.entries(LABEL_SETS).map(([k, v]) => [k, v.name]), 'Xbox: the console\'s own names and logos. Neutral: made-up names and a plain orb.', v => app.setPrefs({ labels: v })),
     ] },
   };
   const at = sections[section && Object.hasOwn(sections, section) ? section : 'root'];
@@ -189,12 +203,15 @@ function Settings({ app, section, ...p }: P & { section?: string }) {
 export function PageView({ page, ...p }: P & { page: PageRef }) {
   switch (page.kind) {
     case 'library': return <Library {...p}/>;
-    case 'game': return <GamePage {...p} appid={page.appid}/>;
+    case 'played': return <Played {...p}/>;
+    case 'game': return <GamePage {...p} appid={page.appid} game={page.game}/>;
+    case 'trophies': return <Trophies {...p} appid={page.appid} game={page.game}/>;
+    case 'shots': return <Shots {...p} title={page.title} urls={page.urls}/>;
     case 'achievements': return <Achievements {...p}/>;
     case 'friends': return <Friends {...p}/>;
     case 'messages': return <Messages {...p}/>;
     case 'downloads': return <Downloads {...p}/>;
-    case 'store': return <Store {...p} tab={page.tab}/>;
+    case 'store': return <Store {...p} tab={page.tab} title={page.title}/>;
     case 'pictures': case 'videos': return <Media {...p} kind={page.kind}/>;
     case 'music': return <Music {...p} album={page.album}/>;
     case 'settings': return <Settings {...p} section={page.section}/>;

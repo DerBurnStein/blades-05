@@ -49,11 +49,14 @@ function generated(i: number): Entry {
   return { name: `${a} ${b}${round ? ` ${round + 1}` : ''}`, look: { scene: SCENE_NAMES[i % SCENE_NAMES.length], type: TYPE_NAMES[(i * 5) % TYPE_NAMES.length], c: PALETTES[(i * 11) % PALETTES.length], seed: i + 1 }, days: i % 9 === 8 ? undefined : 45 + i * 1.3, min: i % 9 === 8 ? 0 : (i * 7919) % 9000, installed: i % 3 !== 1 };
 }
 
+/** ?photos=1: picture files of Steam's real sizes from .cache/photos, for measuring speed. */
+const PHOTOS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('photos');
 const KINDS: ArtKind[] = ['portrait', 'landscape', 'hero', 'logo'];
 /** Like Steam's lists: custom art first, the store's own file last. Drawn on first use, so thousands of games stay cheap. */
 function artOf(e: Entry, id: number, missing: string): Game['art'] {
   const made: Partial<Record<ArtKind, string[]>> = {};
   const list = (kind: ArtKind): string[] => {
+    if (PHOTOS && kind !== 'logo') return [`/photo/${kind}-${id % 12}.jpg?${id}`];
     const own = () => draw[kind](e.name, e.look), gone = (n: number, slow = '') => `${missing}/${slow}${id}-${kind}-${n}.jpg`;
     switch (e.edge) {
       case 'no-art': return [];

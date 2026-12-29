@@ -60,3 +60,6 @@ declare module 'themehub/native' {
   /** URL of a file inside the installed theme folder, or null while the server is starting. */
   export function asset(path: string): string | null;
 }
+
+/** A worker, built on its own and carried along as text (tools/build.mjs). */
+declare module '*?bundled' { const source: string; export default source }

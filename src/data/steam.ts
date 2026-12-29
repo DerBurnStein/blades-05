@@ -114,8 +114,42 @@ export function achievements(appid: number): Progress | null {
     return e && Number(e.total) > 0 ? { unlocked: Number(e.unlocked) || 0, total: Number(e.total) } : null;
   } catch { return null; }
 }
+export interface Trophy { id: string; name: string; text: string; icon: string | null; done: boolean; /** Unix seconds. */ when: number; /** Percent of players. */ share: number }
+/** Everything there is to earn in one game: earned first, newest on top. */
+export async function trophiesOf(appid: number, gameid: string): Promise<Trophy[]> {
+  const r = await g.SteamClient.Apps.GetMyAchievementsForApp(gameid), list = r?.data?.rgAchievements ?? r?.rgAchievements ?? r?.achievements;
+  if (!Array.isArray(list)) throw Error('No achievements in the answer');
+  const icon = (x: unknown) => typeof x !== 'string' || !x ? null : /^(https?:|data:)/.test(x) ? x : `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${appid}/${x}`;
+  return list.map((x: any, i: number): Trophy => { const done = !!x.bAchieved, secret = !!x.bHidden && !done;
+    return { id: String(x.strID ?? i), name: secret ? 'Secret Achievement' : String(x.strName ?? 'Achievement'), text: secret ? 'Continue playing to unlock this secret achievement.' : String(x.strDescription ?? ''), icon: icon(x.strImage), done, when: Number(x.rtUnlocked) || 0, share: Number(x.flAchieved) || 0 }; })
+    .sort((a, b) => Number(b.done) - Number(a.done) || b.when - a.when || b.share - a.share);
+}
+export const canHide = () => typeof g.SteamClient?.Apps?.SetAppHidden === 'function';
+export function hide(appid: number, on: boolean) { try { void Promise.resolve(g.SteamClient.Apps.SetAppHidden(appid, on)).catch(() => {}); } catch { /* not in this client */ } }
 /** Our stand-in for a gamerscore: 10 points per achievement Steam has cached as unlocked. */
 export const scoreOf = (games: Game[]) => games.reduce((n, x) => n + (achievements(x.appid)?.unlocked ?? 0) * 10, 0);
+
+/** The card's stars, 3 to 5 in quarters: new players start at three, finished achievements add the rest. */
+export function repOf(games: Game[]): number {
+  let done = 0, n = 0;
+  for (const x of games) { const a = achievements(x.appid); if (a) { done += a.unlocked / a.total; n++; } }
+  return 3 + Math.min(2, Math.round((n ? done / n : 0) * 16) / 4);
+}
+/** Recreation is where everyone starts; a thousand hours make a Pro. */
+export const zoneOf = (games: Game[]) => (games.reduce((n, x) => n + x.playtime, 0) >= 60_000 ? 'Pro' : 'Recreation');
+
+/** Steam's word for being signed in and seen. */
+export function statusOf(): string {
+  try {
+    const f = g.friendStore, me = (f?.m_FriendsUIFriendStore?.self ?? f?.self ?? f?.m_self)?.persona, s = me?.m_ePersonaState;
+    if (typeof s === 'number') return ['Offline', 'Online', 'Busy', 'Away', 'Away', 'Online', 'Online', 'Appear Offline'][s] ?? 'Online';
+  } catch { /* unknown to this client */ }
+  return navigator.onLine === false ? 'Offline' : 'Online';
+}
+/** Steam restarts and shows its list of accounts. */
+export const canChangeAccount = () => typeof g.SteamClient?.User?.RestartToUserChooser === 'function';
+export function changeAccount() { try { g.SteamClient.User.RestartToUserChooser(); } catch { /* not in this client */ } }
+export function openChat(): boolean { try { const go = g.DFL?.Navigation?.NavigateToChat; if (!go) return false; go(); return true; } catch { return false; } }
 
 export function avatarOf(home: HomeApi): string | null {
   try {

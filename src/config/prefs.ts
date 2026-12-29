@@ -15,6 +15,10 @@ export interface Prefs {
   steamButton: boolean;
   /** The "..." button opens the right Quick Settings panel. */
   quickAccess: boolean;
+  /** Steam's own menus, also in a game, get the theme's look. */
+  steamMenus: boolean;
+  /** A themed screen covers Steam's game page while a game starts. */
+  launchScreen: boolean;
   order: keyof typeof BLADE_ORDERS;
   labels: string;
   /** Moving waves and ripples behind the page. */
@@ -23,7 +27,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   cues: { blade: true, move: true, select: true, back: true, guide: true, error: true },
-  fallback: 'synth', steamButton: true, quickAccess: true, order: 'original', labels: 'xbox', ambient: true,
+  fallback: 'synth', steamButton: true, quickAccess: true, steamMenus: true, launchScreen: true, order: 'original', labels: 'xbox', ambient: true,
 };
 
 /** Saved data is only ever trusted field by field, so an old or damaged save cannot break the home. */
@@ -36,6 +40,8 @@ export function cleanPrefs(raw: unknown): Prefs {
     fallback: r.fallback === 'silent' ? 'silent' : 'synth',
     steamButton: bool(r.steamButton, D.steamButton),
     quickAccess: bool(r.quickAccess, D.quickAccess),
+    steamMenus: bool(r.steamMenus, D.steamMenus),
+    launchScreen: bool(r.launchScreen, D.launchScreen),
     order: Object.hasOwn(BLADE_ORDERS, r.order) ? r.order : D.order,
     labels: Object.hasOwn(LABEL_SETS, r.labels) ? r.labels : D.labels,
     ambient: bool(r.ambient, D.ambient),

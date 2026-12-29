@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { packageFiles, withoutSounds, zip } from '../tools/pack.mjs';
 import { hub, install, zips } from './lib/themehub.mjs';
@@ -11,6 +12,9 @@ const sha = data => createHash('sha256').update(data).digest('hex');
 const { dist, zip: main, synth, catalog } = await zips();
 const files = await packageFiles();
 assert.equal(sha(zip(files)), sha(zip(Object.fromEntries(Object.entries(files).reverse()))), 'packing is deterministic');
+// nothing from this PC: neither its folders nor the name of its user (in any way of writing a path)
+const plain = text => text.replace(/\\+|\/+/g, '/').toLowerCase(), own = [homedir(), resolve('.')].map(plain);
+for (const [name, data] of Object.entries(files)) { const text = plain(Buffer.from(data).toString('latin1')); for (const path of own) assert.ok(!text.includes(path), `${name} contains a folder of this PC`); }
 
 /** What has to be true of every installed build. */
 function check(report, key, expected) {

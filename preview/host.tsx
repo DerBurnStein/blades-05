@@ -4,7 +4,7 @@
 // Keys: arrows, Enter = A, Escape = B, X, Y, M = menu, Q/E = L1/R1, Z/C = L2/R2 (taken by the host),
 //       F1 = Steam button, F2 = "..." button, F9 = show recorded calls.
 // URL:  ?games=N  ?slow=1|ms  ?fail=1|op,op  ?empty=1|op,op  ?still=1 (no animations)  ?sounds=0
-//       ?clock24=1  ?tv=1  ?avatar=1  ?saved={json} (the theme's saved data)  ?nogl=1 (no WebGL)
+//       ?clock24=1  ?tv=1  ?avatar=1  ?saved={json} (the theme's saved data)  ?nogl=1 (no WebGL)  ?noworker=1
 import * as React from 'react';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -18,6 +18,7 @@ const config = (window as any).__previewConfig as { theme: ThemeEntry; assets: s
 const params = new URLSearchParams(location.search);
 const listParam = (name: string): true | string[] => { const v = params.get(name); return v === '1' ? true : v ? v.split(',') : []; };
 
+if (params.has('nogl') || params.has('noworker')) (window as any).Worker = undefined;
 if (params.has('nogl')) {
   const real = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
   (HTMLCanvasElement.prototype as any).getContext = function (type: string, ...rest: unknown[]) { return /webgl/.test(type) ? null : real.call(this, type, ...rest); };
@@ -240,8 +241,9 @@ const unmount = () => { set({ mounted: false, destination: null, overlay: null }
   calls, clear: () => void (calls.length = 0), themeId: config.theme.id,
   settings: getSettings, setSettings: (p: Partial<Settings>) => updateSettings(p), saved: () => state.settings.frameData[config.theme.id],
   setBusy: (busy: boolean) => set({ busy }), busy: covered, closeOverlay: () => set({ overlay: null, destination: null }),
-  /** ThemeHub opening one of its own screens. */ openPage: (place: Destination['place']) => openDestination({ place } as Destination),
-  setRoute: steam.setRoute, replaceMenuStore: steam.replaceMenuStore, openMenu: steam.openMenu, patchedMenuMethods: steam.patchedMenuMethods,
+  /** ThemeHub opening one of its own screens. */ openPage: (place: Destination['place'], appid?: number) => openDestination({ place, game: appid === undefined ? undefined : sample.library.byId.get(appid) } as Destination),
+  request: (op: string, args?: unknown) => services.request(op, args), setRoute: steam.setRoute, replaceMenuStore: steam.replaceMenuStore, openMenu: steam.openMenu, patchedMenuMethods: steam.patchedMenuMethods,
+  startGame: steam.startGame, launchEvent: steam.launchEvent, setWindows: steam.setWindows, windowList: steam.windowList,
   setBattery: steam.setBattery, setBrightness: steam.setBrightness, setVolume: steam.setVolume, setRunning: steam.setRunning, listeners: steam.listeners,
   hints: () => roots[roots.length - 1]?.hints(), roots: () => roots.length,
   games: () => sample.lib.games.map(({ appid, name, installed, shortcut, lastPlayed, playtime }) => ({ appid, name, installed, shortcut, lastPlayed, playtime })),

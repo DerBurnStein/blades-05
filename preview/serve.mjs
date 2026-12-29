@@ -62,6 +62,8 @@ export async function startPreview({ port = 0, entry, packageDir = resolve(root,
       }
       if (path === '/host.js') { const mode = url.searchParams.has('prod') ? 'production' : 'development'; return reply(res, 200, TYPES['.js'], await (hostJs[mode] ??= buildHost(mode).catch(e => { delete hostJs[mode]; throw e; }))); }
       if (path === '/native.js') return reply(res, 200, TYPES['.js'], await bundleEntry(entry));
+      const photo = /^\/photo\/([\w-]+\.jpg)$/.exec(path);
+      if (photo) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=3600' }); return res.end(readFileSync(join(root, '.cache/photos', photo[1]))); }
       if (path.startsWith('/missing/')) return setTimeout(() => reply(res, 404, 'text/plain', 'missing on purpose'), path.includes('/slow-') ? 1500 : 0);
       reply(res, 404, 'text/plain', 'not found');
     } catch (e) { reply(res, 500, 'text/plain; charset=utf-8', `Build failed\n\n${e?.message ?? e}`); }

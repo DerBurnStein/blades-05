@@ -31,7 +31,12 @@ const { startPreview } = await import('../preview/serve.mjs');
 export const BUTTONS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', a: 'Enter', b: 'Escape', x: 'x', y: 'y', menu: 'm', l1: 'q', r1: 'e', l2: 'z', r2: 'c', steam: 'F1', qam: 'F2' };
 
 /** Chrome that can only reach this machine, with WebGL drawn in software so it works the same without a graphics card. */
-export const launchChrome = () => chromium.launch({ channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+export async function launchChrome() {
+  const start = () => chromium.launch({ channel: 'chrome', timeout: 40000, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+  // A test once hung for its full 3 minutes before any page opened, which is how long Playwright waits for Chrome by default.
+  // Nothing of the theme runs by then, so one more try hides no fault of it.
+  return start().catch(e => { if (e.name !== 'TimeoutError') throw e; console.log('  note: Chrome did not start within 40 s; trying once more'); return start(); });
+}
 
 /** Missing on purpose: the preview's broken artwork, and the one sound the theme always makes itself. */
 const EXPECTED_404 = /\/missing\/|\/sounds\/blades\/error\.wav$/;

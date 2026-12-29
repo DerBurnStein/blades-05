@@ -3,7 +3,7 @@
 // from ThemeHub (docs/NATIVE-THEMES.md). React always comes from the host.
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -13,6 +13,10 @@ export const hostModules = {
   setup(b) {
     b.onResolve({ filter: /^(react|themehub\/native)$/ }, a => ({ path: a.path, namespace: 'host' }));
     b.onLoad({ filter: /.*/, namespace: 'host' }, a => ({ contents: a.path === 'react' ? 'module.exports = host.React;' : 'module.exports = host;' }));
+    // `import source from './x?bundled'`: a worker, built on its own and carried along as text.
+    // Its path stays relative: esbuild writes it into the package, and a full one would name this PC's user.
+    b.onResolve({ filter: /\?bundled$/ }, a => ({ path: relative(root, resolve(a.resolveDir, a.path.replace('?bundled', '.ts'))).replaceAll('\\', '/'), namespace: 'bundled' }));
+    b.onLoad({ filter: /.*/, namespace: 'bundled' }, async a => ({ loader: 'text', contents: (await build({ absWorkingDir: root, entryPoints: [a.path], bundle: true, write: false, format: 'iife', target: 'es2020', legalComments: 'none' })).outputFiles[0].text }));
     b.onResolve({ filter: /^react-dom/ }, () => ({ errors: [{ text: 'A native theme must not create its own React root.' }] }));
   },
 };

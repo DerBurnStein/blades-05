@@ -12,9 +12,23 @@ export interface FakeSteam {
   setRunning(app: { appid: number; display_name: string } | null): void;
   /** Live registrations, to catch listeners a theme leaves behind. */ listeners(): Record<string, number>;
   onRoute(f: () => void): void;
+  /** What Steam does when a game starts: its own page first, the events after. Returns the action's number. */ startGame(app: FakeApp): number;
+  /** An event of that launch, e.g. ('TaskChange', 'Failed'). */ launchEvent(kind: string, ...args: unknown[]): void;
+  /** The game runs, with these windows (id, title, program); the first one, or `front`, is in front. */ setWindows(app: FakeApp | null, windows?: FakeWindow[], front?: number): void;
+  /** The window list in Steam's order, and the one chosen (0: none). */ windowList(appid: number): { ids: number[]; chosen: number };
 }
+export interface FakeApp { appid: number; gameid: string; display_name: string }
+export interface FakeWindow { id: number; title: string; exe: string }
 
 const HOME = '/library/home';
+
+/** Made-up achievements with small drawn pictures. */
+const NAMES = ['First Light', 'Long Way Round', 'No Stone Unturned', 'Night Shift', 'Perfect Landing', 'Old Friends', 'Against the Tide', 'Paper Trail', 'Second Wind', 'Home Before Dinner'];
+function trophies(p?: { unlocked: number; total: number }) {
+  return Array.from({ length: p?.total ?? 0 }, (_, i) => { const hue = (i * 47) % 360, done = i < p!.unlocked;
+    return { strID: `a${i}`, strName: `${NAMES[i % NAMES.length]}${i >= NAMES.length ? ` ${Math.floor(i / NAMES.length) + 1}` : ''}`, strDescription: 'Reach the lighthouse without stopping to rest.', bAchieved: done, bHidden: i % 7 === 6, rtUnlocked: done ? 1160000000 - i * 260000 : 0, flAchieved: Math.max(0.4, 78 - i * 3.3),
+      strImage: 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="hsl(${hue} 45% ${done ? 42 : 30}%)"/><circle cx="32" cy="27" r="14" fill="hsl(${hue} 70% 74%)"/><path d="M12 64Q32 34 52 64Z" fill="hsl(${hue} 60% 62%)"/></svg>`) }; });
+}
 
 export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
   const w = window as any;
@@ -40,11 +54,19 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
     OpenSideMenu(menu: number) { record('steam:OpenSideMenu', { menu }); this.m_eOpenSideMenu = menu; paint(); }
     ToggleSideMenu(menu: number) { record('steam:ToggleSideMenu', { menu }); if (this.m_eOpenSideMenu === menu) this.CloseSideMenus(); else this.OpenSideMenu(menu); }
     CloseSideMenus() { record('steam:CloseSideMenus'); this.m_eOpenSideMenu = 0; paint(); }
+    GetOpenSideMenu() { return this.m_eOpenSideMenu; }
   }
-  const newWindow = () => ({ m_history: { location: { pathname: path } }, MenuStore: new MenuStore() });
-  const WindowStore: any = { GamepadUIMainWindowInstance: newWindow() };
+  const historyListeners = new Set<() => void>();
+  const newWindow = () => ({ m_history: { location: { pathname: path }, listen: (f: () => void) => { historyListeners.add(f); return () => void historyListeners.delete(f); } }, MenuStore: new MenuStore(), BrowserWindow: window });
+  const lists = new Map<number, { ids: number[]; chosen: number }>(); let open: FakeWindow[] = [];
+  const WindowStore: any = {
+    GamepadUIMainWindowInstance: newWindow(), get SteamUIWindows() { return [this.GamepadUIMainWindowInstance]; },
+    GetAppWindowIDs: (id: number) => lists.get(id)?.ids ?? [], GetAppFocusedWindowID: (id: number) => lists.get(id)?.chosen ?? 0,
+    SetFocusedAppWindowID: (id: number, w: number) => { record('steam:SetFocusedAppWindowID', { appid: id, window: w }); const l = lists.get(id); if (l) l.chosen = w; },
+    SetRunningAppWindowIDs: (id: number, ids: number[]) => { const l = lists.get(id); lists.set(id, { ids, chosen: l && ids.includes(l.chosen) ? l.chosen : 0 }); },
+  };
   const main = () => WindowStore.GamepadUIMainWindowInstance;
-  const setRoute = (next: string) => { path = next; main().m_history.location = { pathname: next }; routeListeners.forEach(f => f()); };
+  const setRoute = (next: string) => { path = next; main().m_history.location = { pathname: next }; [...routeListeners, ...historyListeners].forEach(f => f()); };
 
   // ── registrations ──
   const live: Record<string, Set<(...a: any[]) => void>> = {};
@@ -64,8 +86,12 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
   let battery: Record<string, unknown> = { bHasBattery: true, eACState: 1, eBatteryState: 1, flLevel: 0.72, nSecondsRemaining: 9240 };
   const note = (op: string) => () => record(op);
 
+  const on = (kind: string) => (cb: any) => register(kind, cb);
+  let action = 40;
   w.SteamClient = {
+    GameSessions: { RegisterForAppLifetimeNotifications: on('lifetime') },
     System: {
+      UI: { RegisterForFocusChangeEvents: on('focus'), GetGameWindowsInfo: async (_: number, ids: number[]) => open.filter(x => ids.includes(x.id)).map(x => ({ windowid: x.id, strTitle: x.title, bCanClose: true })) },
       Display: {
         RegisterForBrightnessChanges: (cb: any) => register('brightness', cb, () => [{ flBrightness: brightness }]),
         SetBrightness: (v: number) => { record('system:SetBrightness', { value: v }); brightness = v; fire('brightness', { flBrightness: v }); },
@@ -83,9 +109,12 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
       RegisterForBatteryStateChanges: (cb: any) => register('battery', cb, () => [{ ...battery }]),
       SuspendPC: note('system:SuspendPC'), RestartPC: note('system:RestartPC'), ShutdownPC: note('system:ShutdownPC'), SwitchToDesktop: note('system:SwitchToDesktop'),
     },
-    Apps: { TerminateApp: (gameid: string, force: boolean) => record('apps:TerminateApp', { gameid, force }) },
+    Apps: { ...Object.fromEntries(['Start', 'End', 'TaskChange', 'UserRequest', 'ShowError', 'ShowUI'].map(k => [`RegisterForGameAction${k}`, on(`action${k}`)])), GetGameActionDetails: (_: number, cb: any) => cb({ bWaitingForUI: w.__waitingForUI === true }), TerminateApp: (gameid: string, force: boolean) => record('apps:TerminateApp', { gameid, force }),
+      SetAppHidden: async (appid: number, hidden: boolean) => { record('apps:SetAppHidden', { appid, hidden }); return true; },
+      GetMyAchievementsForApp: async (gameid: string) => { record('apps:GetMyAchievementsForApp', { gameid }); return { result: 1, data: { rgAchievements: trophies(w.appAchievementProgressCache.m_achievementProgress.mapCache.get(Number(gameid))) } }; } },
   };
-  w.SteamUIStore = { WindowStore };
+  w.SteamClient.User = { RestartToUserChooser: note('user:RestartToUserChooser') };
+  w.SteamUIStore = { WindowStore, get MainRunningApp() { return Router.MainRunningApp; }, NavigateToRunningApp: () => { record('steam:NavigateToRunningApp'); setRoute('/apprunning'); } };
   w.App = { m_CurrentUser: { strPersonaName: user } };
   w.appAchievementProgressCache ??= { m_achievementProgress: { mapCache: new Map() } };
 
@@ -130,5 +159,15 @@ export function installFakeSteam(record: Recorder, user = 'Casey'): FakeSteam {
     setRunning: app => { Router.MainRunningApp = app ?? undefined; },
     listeners: () => Object.fromEntries(['brightness', 'volume', 'battery'].map(k => [k, live[k]?.size ?? 0])),
     onRoute: f => void routeListeners.add(f),
+    startGame: app => { action++; setRoute(`/library/app/${app.appid}`); fire('actionStart', action, app.gameid, 'LaunchApp', 100); return action; },
+    launchEvent: (kind, ...args) => fire(`action${kind}`, ...args),
+    setWindows: (app, windows = [], front) => {
+      const was = Router.MainRunningApp as FakeApp | undefined; open = windows; Router.MainRunningApp = app ? { ...app } : undefined;
+      if (!app) { if (was) lists.delete(was.appid); fire('focus', { focusedApp: { appid: 769, pid: 1, windowid: 1, strExeName: 'steamwebhelper' }, rgFocusable: [] }); if (was) { setRoute(`/library/app/${was.appid}`); fire('lifetime', { unAppID: 0, nInstanceID: 1, bRunning: false }); } return; }
+      if (!was) setRoute('/apprunning');
+      const row = (x: FakeWindow) => ({ appid: app.appid, pid: 1000 + x.id, windowid: x.id, strExeName: x.exe }), at = windows.find(x => x.id === front) ?? windows[0];
+      if (windows.length) { WindowStore.SetRunningAppWindowIDs(app.appid, windows.map(x => x.id)); fire('focus', { focusedApp: row(at), rgFocusable: windows.map(row) }); }
+    },
+    windowList: id => ({ ids: [...(lists.get(id)?.ids ?? [])], chosen: lists.get(id)?.chosen ?? 0 }),
   };
 }

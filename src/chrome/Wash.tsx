@@ -5,7 +5,7 @@ import { alpha, GEOMETRY, type BladeDef } from '../config/theme';
 import { addWave, type Wave } from './waves';
 
 export type WaveSlot = { current: Wave | null };
-interface Props { blade: BladeDef; moving: boolean; H: number; width: number; /** `blade`: bands follow the curved edges. */ shape: 'blade' | 'page'; wave?: WaveSlot }
+interface Props { blade: BladeDef; moving: boolean; H: number; width: number; /** `blade`: bands follow the curved edges. */ shape: 'blade' | 'page'; wave?: WaveSlot; /** Starts with its light where this one's is. */ like?: WaveSlot }
 
 const { bow, page: LEFT, head, foot } = GEOMETRY;
 /** Page edges inside a blade (blade units); the spines cover whatever lies beyond them. */
@@ -23,18 +23,19 @@ function bands(H: number, width: number, shape: Props['shape']) {
   };
 }
 
-export const Wash = React.memo(function Wash({ blade, moving, H, width, shape, wave }: Props) {
-  const canvas = useRef<HTMLCanvasElement>(null), own = useRef<Wave | null>(null), [plain, setPlain] = useState(false), c = blade.color;
+export const Wash = React.memo(function Wash({ blade, moving, H, width, shape, wave, like }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null), own = useRef<Wave | null>(null), [light, setLight] = useState<'soon' | 'on' | 'none'>('soon'), plain = light === 'none', c = blade.color, page = `${blade.id}:${H}:${width}`;
   useEffect(() => {
-    const w = addWave(canvas.current!, c, width, H);
+    let here = true;
+    const w = addWave(canvas.current!, c, width, H, like?.current, on => { if (here) setLight(on ? 'on' : 'none'); });
     own.current = w; if (wave) wave.current = w;
-    setPlain(!w); w?.move(moving);
-    return () => { w?.remove(); own.current = null; if (wave) wave.current = null; };
-  }, [blade.id, H, width]);
+    w?.move(moving);
+    return () => { here = false; w?.remove(); own.current = null; if (wave) wave.current = null; };
+  }, [page]);
   useEffect(() => { own.current?.move(moving); }, [moving]);
   const b = bands(H, width, shape), id = `b5-w-${shape}-${blade.id}`;
   return <div className="b5-wash" aria-hidden="true" style={{ width, background: `linear-gradient(180deg,${c.page[0]} 12%,${c.page[1]} 40%,${c.page[2]} 70%,${c.page[3]} 88%)` }}>
-    <canvas ref={canvas} hidden={plain}/>
+    <canvas key={page} ref={canvas} hidden={light !== 'on'}/>
     {plain && <><i className="b5-drift" data-moving={moving} style={{ background: `radial-gradient(closest-side,${alpha(c.hot, 0.75)},${alpha(c.hot, 0)})` }}/>
       <i className="b5-drift b5-drift-2" data-moving={moving} style={{ background: `radial-gradient(closest-side,${alpha(c.dark, 0.6)},${alpha(c.dark, 0)})` }}/></>}
     <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`}>
